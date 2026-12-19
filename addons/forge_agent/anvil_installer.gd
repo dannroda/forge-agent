@@ -9,7 +9,7 @@ extends Node
 const ANVIL_REPO := "dannroda/anvil-mcp"
 ## Versiones de AnvilMcp aceptadas: [mínima, tope sin incluir). En una copia de desarrollo (con el plugin
 ## de dev) no se miran: ahí los dos plugins van juntos en el mismo checkout.
-const ANVIL_VERSIONS: PackedStringArray = ["0.7.0", "0.8.0"]
+const ANVIL_VERSIONS: PackedStringArray = ["0.8.0", "0.9.0"]
 const PLUGIN_ID := "anvil_mcp"
 const ANVIL_DIR := "addons/anvil_mcp/"
 const ZIP_PREFIX := "anvil-mcp-v"
