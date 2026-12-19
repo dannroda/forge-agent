@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-19
+
 ### Added
 
 - **Code execution** (**Settings → Advanced**, off by default): the agent writes short snippets that call the godot tools and gets back only their result, instead of one tool call per step with every result in its context. Each tool still asks for its own permission.
