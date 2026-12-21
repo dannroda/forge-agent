@@ -267,6 +267,16 @@ func test_model_label() -> void:
 	var button: OptionButton = composer.get(&"_model_button")
 	assert_eq(button.text, "Opus 5.5 (default)", "el selector muestra el modelo")
 	assert_eq(button.get_item_tooltip(0), "Default (recommended)", "y el nombre original en el tooltip")
+	var effort: OptionButton = composer.get(&"_effort_button")
+	assert_false(effort.visible, "sin opción de esfuerzo, oculto")
+	composer.call(&"set_effort_option", {"id": "effort", "currentValue": "high", "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]})
+	assert_true(effort.visible and effort.text == "High", "muestra el actual")
+	var picked: Array = []
+	composer.connect(&"effort_selected", func(id: String, value: String) -> void: picked.append([id, value]))
+	effort.item_selected.emit(0)
+	assert_eq(picked, [["effort", "low"]], "elegir manda id y valor")
+	composer.call(&"set_effort_option", {})
+	assert_false(effort.visible, "un modelo sin esfuerzo lo oculta")
 	composer.queue_free()
 
 

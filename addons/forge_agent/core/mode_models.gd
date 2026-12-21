@@ -99,13 +99,23 @@ func _all() -> Dictionary:
 ## La configOption del modelo entre las del agente: la de category "model" o, si no hay, la de id
 ## "model" ({} si el agente no deja elegir).
 static func model_option(options: Array) -> Dictionary:
+	return find_option(options, "model", "model")
+
+
+## La configOption del esfuerzo (category "thought_level" o id "effort"); {} si el modelo no lo tiene.
+static func effort_option(options: Array) -> Dictionary:
+	return find_option(options, "thought_level", "effort")
+
+
+## La configOption de `category` o, si no hay, la de id `id` ({} si no está).
+static func find_option(options: Array, category: String, id: String) -> Dictionary:
 	var by_id: Dictionary = {}
 	for option: Variant in options:
 		if not option is Dictionary:
 			continue
-		if option.get("category") == "model":
+		if option.get("category") == category:
 			return option
-		if option.get("id") == "model" and by_id.is_empty():
+		if option.get("id") == id and by_id.is_empty():
 			by_id = option
 	return by_id
 

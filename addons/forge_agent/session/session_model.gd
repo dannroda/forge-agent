@@ -538,6 +538,11 @@ func model_option() -> Dictionary:
 	return ModeModels.model_option(config_options)
 
 
+## La opción del esfuerzo del modelo ({} si el agente o el modelo no la tienen).
+func effort_option() -> Dictionary:
+	return ModeModels.effort_option(config_options)
+
+
 func set_config_value(id: String, value: String) -> void:
 	for option: Variant in config_options:
 		if option is Dictionary and option.get("id") == id:

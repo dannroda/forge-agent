@@ -96,6 +96,8 @@ func test_model_option() -> void:
 	assert_eq(ModeModels.model_option([{"id": "model", "options": []}, codex]).id, "model_choice", "category gana sobre el id")
 	assert_eq(ModeModels.model_option([{"id": "model", "options": []}]).id, "model", "sin category, por id")
 	assert_eq(ModeModels.model_option([{"id": "effort", "category": "thought_level"}]), {}, "sin modelo")
+	assert_eq(ModeModels.effort_option([MODEL_OPTION, {"id": "effort", "category": "thought_level"}]).id, "effort", "el esfuerzo")
+	assert_eq(ModeModels.effort_option([MODEL_OPTION]), {}, "sin esfuerzo")
 	assert_eq(ModeModels.option_name(MODEL_OPTION, "sonnet"), "Sonnet", "nombre")
 	assert_true(ModeModels.offers(MODEL_OPTION, "haiku") and not ModeModels.offers(MODEL_OPTION, "gpt-5"), "lo ofrece o no")
 

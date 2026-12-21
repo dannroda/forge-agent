@@ -8,6 +8,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ### Added
 
+- **Effort selector**: next to the model selector, the composer now lets you pick the model's effort for the session (Low to Max), when the agent offers it (Claude Code does). It follows the model: levels change with it, and models without effort hide it.
+
 - **Code execution** (**Settings → Advanced**, off by default): the agent writes short snippets that call the godot tools and gets back only their result, instead of one tool call per step with every result in its context. Each tool still asks for its own permission.
 
 - **Message times in the chat**: each of your messages and the agent's shows when it was sent (with the date if it wasn't today; the full date and time on hover). Reopened sessions show the original times; sessions saved before this version show none.

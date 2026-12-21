@@ -13,6 +13,8 @@ signal submitted(text: String)
 signal follow_requested
 signal cancel_requested
 signal model_selected(value: String)
+## Se eligió un esfuerzo (la configOption `option_id`, "effort" en Claude Code).
+signal effort_selected(option_id: String, value: String)
 ## Un HarnessMode elegido en el selector de modo.
 signal mode_selected(mode: int)
 signal screenshot_requested
@@ -110,6 +112,9 @@ var _mode_hint: Label
 var _modes: Array[Dictionary] = []
 var _current_mode: int = -1
 var _model_button: OptionButton
+var _effort_button: OptionButton
+var _effort_values: PackedStringArray = []
+var _effort_id := ""
 var _send_button: Button
 var _screenshot_button: Button
 ## () -> bool: hay un turno en curso (el botón pasa a Detener). El dock le da `model.is_busy`, así el
@@ -294,6 +299,13 @@ func _ready() -> void:
 	_model_button.visible = false
 	_model_button.item_selected.connect(func(index: int) -> void: model_selected.emit(_model_values[index]))
 	row.add_child(_model_button)
+	_effort_button = OptionButton.new()
+	_effort_button.flat = true
+	_effort_button.fit_to_longest_item = false
+	_effort_button.tooltip_text = I18n.t("Effort")
+	_effort_button.visible = false
+	_effort_button.item_selected.connect(func(index: int) -> void: effort_selected.emit(_effort_id, _effort_values[index]))
+	row.add_child(_effort_button)
 	_send_button = Button.new()
 	_send_button.pressed.connect(_on_send_pressed)
 	AgentTheme.style_accent_button(_send_button, _accent, 4, 4)
@@ -784,6 +796,25 @@ func set_model_option(option: Dictionary, tooltip: String = "") -> void:
 	_queue_fit()
 
 
+## `option` es la configOption del esfuerzo (category "thought_level"), o {} para ocultar el selector.
+## Cambia con el modelo: no todos tienen los mismos niveles.
+func set_effort_option(option: Dictionary) -> void:
+	_effort_button.clear()
+	_effort_values.clear()
+	_effort_id = str(option.get("id", "effort"))
+	var current := str(option.get("currentValue", ""))
+	var options: Variant = option.get("options", [])
+	for item: Variant in options if options is Array else []:
+		if not item is Dictionary:
+			continue
+		_effort_values.append(str(item.get("value", "")))
+		_effort_button.add_item(str(item.get("name", item.get("value", ""))))
+		if str(item.get("value", "")) == current:
+			_effort_button.select(_effort_button.item_count - 1)
+	_effort_button.visible = not _effort_values.is_empty() and _compact_level < 6
+	_queue_fit()
+
+
 ## Abre la lista del selector de modelo («Cambiar» en el aviso del modelo de un modo, m11-38).
 func open_model_selector() -> void:
 	if _model_button.visible:
@@ -1250,6 +1281,7 @@ func _fit_row() -> void:
 	_refresh_mode_strip()
 	_meter.visible = level < 3
 	_plan_button.visible = _cap("plan") and level < 4
+	_effort_button.visible = not _effort_values.is_empty() and level < 6
 	# Con overrun el texto deja de contar en el mínimo del botón: solo en el último nivel.
 	_model_button.clip_text = level >= 7
 	_model_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if level >= 7 else TextServer.OVERRUN_NO_TRIMMING
@@ -1303,11 +1335,14 @@ func _row_width(level: int) -> float:
 		hidden.append(_mention_button)
 	if level >= 6:
 		hidden.append(_screenshot_button)
+		hidden.append(_effort_button)
 	# Los que se esconden al compactar cuentan aunque estén ocultos ahora; el modo, con botones (nivel
 	# 0) o con el desplegable, cuenta una vez, en el lugar del desplegable.
 	var compactable: Array[Control] = [_meter]
 	if not _modes.is_empty():
 		compactable.append(_mode_button)
+	if not _effort_values.is_empty():
+		compactable.append(_effort_button)
 	var width := 0.0
 	var count := 0
 	for child: Node in _row.get_children():
