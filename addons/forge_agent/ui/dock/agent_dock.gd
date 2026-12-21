@@ -95,6 +95,7 @@ const MORE_DIAGNOSTIC := 7
 const MORE_UPDATES := 8
 const MORE_SEPARATE_WINDOW := 9
 const MORE_SESSION_CHANGES := 10
+const MORE_NEW := 11  # el submenú «New ▸»
 ## Conectando más de esto, la línea de estado explica que la primera vez se descarga el agente.
 const CONNECTING_HINT_AFTER_S := 4
 ## «Trabajando…» en naranja, como el indicador de un agente en la terminal.
@@ -809,7 +810,7 @@ func _fill_more_menu() -> void:
 		_new_menu.set_item_disabled(_new_menu.get_item_index(NEW_MENU_SESSION), _model.state == SessionModel.SessionState.STARTING)
 		_new_menu.set_item_tooltip(_new_menu.get_item_index(NEW_MENU_SESSION), I18n.t("Opens in a new tab: this one keeps working.") if _must_open_elsewhere() else I18n.t("Starts a new conversation in this tab."))
 		_new_menu.set_item_disabled(_new_menu.get_item_index(NEW_MENU_HANDOFF), not can_handoff())
-		popup.add_submenu_node_item(I18n.t("New"), _new_menu)
+		popup.add_submenu_node_item(I18n.t("New"), _new_menu, MORE_NEW)
 		popup.set_item_icon(popup.item_count - 1, AgentTheme.icon(&"Add"))
 	popup.add_icon_item(AgentTheme.icon(&"Save"), I18n.t("Export session…"), MORE_EXPORT)
 	popup.set_item_tooltip(popup.item_count - 1, I18n.t("Saves this conversation as Markdown with its game captures, to share. You see a preview and choose what to take out first."))

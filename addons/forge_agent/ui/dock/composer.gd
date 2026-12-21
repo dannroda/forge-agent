@@ -36,6 +36,7 @@ const SuggestionList := preload("suggestion_list.gd")
 const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
 const AtomicFile := preload("../../core/atomic_file.gd")
 const ConfigOptionButton := preload("config_option_button.gd")
+const RowFit := preload("row_fit.gd")
 
 const PLACEHOLDER := "Ask for something… @ for nodes and files, / for commands"  # i18n
 const PLACEHOLDER_BUSY := "The agent is working: Enter queues the message"  # i18n
@@ -113,6 +114,8 @@ var _modes: Array[Dictionary] = []
 var _current_mode: int = -1
 var _model_button: ConfigOptionButton
 var _effort_button: ConfigOptionButton
+## El selector de agente del dock (add_status_control con `by_model`): se corta con «…» como el modelo.
+var _agent_button: Button
 var _send_button: Button
 var _screenshot_button: Button
 ## () -> bool: hay un turno en curso (el botón pasa a Detener). El dock le da `model.is_busy`, así el
@@ -136,8 +139,11 @@ var _mention_button: Button
 var _commands_button: Button
 var _spacer: Control
 ## Cuánto se compactó la fila: 0 = completa, 1 = enviar sin texto, 2 = sin medidor, 3 = sin `/`,
-## 4 = sin `@`, 5 = sin captura, 6 = el modelo se corta con «…», 7 = también el modo (m12-52).
+## 4 = sin `@`, 5 = sin captura ni esfuerzo y el agente cortado con «…», 6 = el modelo se corta con
+## «…», 7 = también el modo (m12-52).
 const MAX_COMPACT_LEVEL := 8
+## El selector de agente cortado: el punto de estado, «…» y «▾».
+const AGENT_CLIPPED_MIN := 56
 var _compact_level: int = 0
 var _fit_queued: bool = false
 var _grip: Control
@@ -548,6 +554,8 @@ func set_locked(text: String, tooltip: String = "") -> void:
 ## Un control más en la fila de abajo: antes del medidor de contexto (la cuota del plan) o, con
 ## `by_model`, a la izquierda del modelo (el selector de agente: agente, modelo y esfuerzo juntos).
 func add_status_control(control: Control, by_model := false) -> void:
+	if by_model:
+		_agent_button = control as Button
 	_meter.get_parent().add_child(control)
 	_meter.get_parent().move_child(control, (_model_button if by_model else _meter).get_index())
 	control.visibility_changed.connect(_queue_fit)
@@ -1234,15 +1242,9 @@ func _fit_row() -> void:
 	_meter.visible = level < 3
 	_plan_button.visible = _cap("plan") and level < 4
 	_effort_button.visible = _effort_button.has_values() and level < 6
-	# Con overrun el texto deja de contar en el mínimo del botón: solo en el último nivel.
-	_model_button.clip_text = level >= 7
-	_model_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if level >= 7 else TextServer.OVERRUN_NO_TRIMMING
-	_model_button.custom_minimum_size.x = AgentTheme.px(60) if level >= 7 else 0.0
-	_model_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if level >= 7 else Control.SIZE_FILL
-	_mode_button.clip_text = level >= 8
-	_mode_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if level >= 8 else TextServer.OVERRUN_NO_TRIMMING
-	_mode_button.custom_minimum_size.x = AgentTheme.px(MODE_CLIPPED_MIN) if level >= 8 else 0.0
-	_mode_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if level >= 8 else Control.SIZE_FILL
+	RowFit.clip(_agent_button, level >= 6, AGENT_CLIPPED_MIN)
+	RowFit.clip(_model_button, level >= 7, 60)
+	RowFit.clip(_mode_button, level >= 8, MODE_CLIPPED_MIN)
 	_spacer.visible = level < 7
 	_refresh_mode_tooltip()
 	_update_send_button()
@@ -1307,8 +1309,10 @@ func _row_width(level: int) -> float:
 			width += _send_width(level >= 2)
 		elif control == _model_button:
 			width += _model_width(level >= 7)
+		elif control == _agent_button:
+			width += RowFit.option_width(_agent_button, level >= 6, AGENT_CLIPPED_MIN)
 		elif control == _mode_button:
-			width += _mode_strip.get_combined_minimum_size().x if level == 0 and _strip_usable() else _option_width(_mode_button, level >= 8, MODE_CLIPPED_MIN)
+			width += _mode_strip.get_combined_minimum_size().x if level == 0 and _strip_usable() else RowFit.option_width(_mode_button, level >= 8, MODE_CLIPPED_MIN)
 		else:
 			width += control.get_combined_minimum_size().x
 		count += 1
@@ -1333,18 +1337,7 @@ func _send_width(short: bool) -> float:
 
 ## Ancho del selector de modelo con el nombre entero o cortado (sin importar cómo está ahora).
 func _model_width(clipped: bool) -> float:
-	return _option_width(_model_button, clipped, 60)
-
-
-## Ancho de un selector con el texto entero o cortado con «…» (al menos `clipped_min` px sin escalar),
-## sin importar cómo está ahora: con clip_text el texto no cuenta en su mínimo.
-func _option_width(button: OptionButton, clipped: bool, clipped_min: float) -> float:
-	var font := button.get_theme_font(&"font")
-	var font_size := button.get_theme_font_size(&"font_size")
-	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var current := button.get_minimum_size().x
-	var bare := current if button.clip_text else current - text_width
-	return maxf(bare, AgentTheme.px(clipped_min)) if clipped else bare + text_width
+	return RowFit.option_width(_model_button, clipped, 60)
 
 
 func _size_guard() -> Control:

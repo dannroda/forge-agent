@@ -43,8 +43,8 @@
   "addons/forge_agent/oneshot/oneshot_run.gd": 2244,
   "addons/forge_agent/session/session_controller.gd": 2886,
   "addons/forge_agent/session/session_model.gd": 1167,
-  "addons/forge_agent/ui/dock/agent_dock.gd": 3278,
-  "addons/forge_agent/ui/dock/composer.gd": 1384,
+  "addons/forge_agent/ui/dock/agent_dock.gd": 3279,
+  "addons/forge_agent/ui/dock/composer.gd": 1377,
   "addons/forge_agent/ui/main_screen/agent_main_screen.gd": 2074,
   "addons/forge_agent/ui/settings/settings_dialog.gd": 1525
  },
