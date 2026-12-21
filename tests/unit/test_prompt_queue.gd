@@ -79,3 +79,29 @@ func test_view() -> void:
 	await tree.process_frame
 	assert_false(view.visible, "vacía se oculta")
 	view.queue_free()
+
+
+## Los mensajes de otras sesiones que esperan juntos salen en un solo turno, con la etiqueta en el
+## texto que queda; uno del usuario en el medio corta la tanda.
+func test_messages_from_sessions_join() -> void:
+	var queue := PromptQueue.new()
+	var labels := _Labels.new()
+	queue.add_from_session("de A", labels)
+	queue.add_from_session("de B", labels)
+	assert_eq(queue.size(), 1, "juntos en uno")
+	assert_eq(str(queue.items[0].text), "de A\n\nde B", "en orden")
+	assert_eq(labels.labeled, ["de A\n\nde B"], "la etiqueta queda en el texto junto")
+	queue.add("del usuario")
+	queue.add_from_session("de C", labels)
+	assert_eq(queue.size(), 3, "después de uno del usuario arranca otra tanda")
+
+
+class _Labels:
+	var labeled: Array = []
+
+	func label_prompt(text: String, _label: String) -> String:
+		labeled.append(text)
+		return text
+
+	func unlabel_prompt(text: String) -> void:
+		labeled.erase(text)

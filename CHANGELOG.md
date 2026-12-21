@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Fixed
+
+- **Messages between agent sessions waited for the end of the turn, one per turn**: a message from another session now goes into the running turn when the agent supports it, as **Send now** does. If it doesn't, the messages from other sessions waiting in the queue are sent together in a single prompt when the turn ends.
+
 ## [0.8.2] - 2026-12-21
 
 ### Added

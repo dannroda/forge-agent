@@ -6,6 +6,8 @@ extends RefCounted
 ## (escena, selección, captura) tal como estaba al encolarlo.
 
 signal changed
+
+const HarnessPrompts := preload("harness_prompts.gd")
 ## Un prompt salió de la cola sin mandarse (quitado, a editar, o la cola vaciada): el dock le saca la
 ## etiqueta de prompt del harness (revisión de next2 #26).
 signal discarded(text: String)
@@ -18,6 +20,21 @@ var pause_reason: String = ""
 
 func add(text: String, blocks: Array = []) -> void:
 	items.append({"text": text, "blocks": blocks})
+	changed.emit()
+
+
+## Un mensaje de otra sesión (m7-44) mientras esta trabaja: si el último de la cola también es de otra
+## sesión, se suma a ese y salen juntos en un turno (antes salía uno por turno); si no, va al final.
+## `labels`: el SessionController, que guarda con qué etiqueta sale cada texto.
+func add_from_session(text: String, labels: Object) -> void:
+	var last: Dictionary = items[-1] if not items.is_empty() else {}
+	if last.get("from_session", false):
+		labels.call(&"unlabel_prompt", last.text)
+		last.text = "%s\n\n%s" % [last.text, text]
+	else:
+		last = {"text": text, "blocks": [], "from_session": true}
+		items.append(last)
+	labels.call(&"label_prompt", last.text, HarnessPrompts.OTHER_SESSION)
 	changed.emit()
 
 

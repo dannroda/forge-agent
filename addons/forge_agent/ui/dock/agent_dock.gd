@@ -2305,16 +2305,16 @@ func _send_queued_now(index: int) -> void:
 		_send_next_queued(true)
 
 
-## Un mensaje de otra sesión abierta en el editor (m7-44): sale como prompt apenas esta queda libre,
-## detrás de lo que ya esperaba en la cola. false si la sesión no está conectada.
+## Un mensaje de otra sesión (m7-44): entra en el turno que corre si el agente puede; si no, a la cola.
 func deliver_message(text: String) -> bool:
 	if not _controller.is_connected_to_agent():
 		return false
-	_controller.label_prompt(text, HarnessPrompts.OTHER_SESSION)
-	if _model.state == SessionModel.SessionState.READY and _queue.is_empty():
-		_controller.send_prompt(text)
+	if _model.is_busy() and _controller.can_steer(text):
+		_steer(_controller.label_prompt(text, HarnessPrompts.OTHER_SESSION), [])
+	elif _model.state == SessionModel.SessionState.READY and _queue.is_empty():
+		_controller.send_prompt(_controller.label_prompt(text, HarnessPrompts.OTHER_SESSION))
 	else:
-		_queue.add(text)
+		_queue.add_from_session(text, _controller)
 	return true
 
 
