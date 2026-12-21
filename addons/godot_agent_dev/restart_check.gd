@@ -156,7 +156,7 @@ func _user_restart() -> void:
 		if popup.get_item_id(i) == int(first.get(&"MORE_RESTART")):
 			index = i
 	_expect(index >= 0, "el menú ⋯ tiene «Restart and resume»")
-	# m12-59: «Esta sesión» (con «New ▸» primero) y después «Harness», cada una con su título;
+	# m12-59: «Esta sesión» (con «New ▸» y «Agent ▸» primero) y después «Harness», cada una con su título;
 	# «Buscar actualizaciones» al final.
 	# En el editor, «Harness» empieza con «Abrir en una ventana aparte» (m20-13).
 	var order: PackedStringArray = []
@@ -165,11 +165,11 @@ func _user_restart() -> void:
 	# «Ver los cambios de esta sesión» (m11-95) va después de Exportar cuando hay snapshots de git.
 	var session_part := order.slice(0, order.find("[%s]" % I18n.t("Harness")))
 	session_part.erase(str(first.get(&"MORE_SESSION_CHANGES")))
-	var expected_start := PackedStringArray(["[%s]" % I18n.t("This session"), str(first.get(&"MORE_NEW")), str(first.get(&"MORE_EXPORT")), str(first.get(&"MORE_RESTART"))])
+	var expected_start := PackedStringArray(["[%s]" % I18n.t("This session"), str(first.get(&"MORE_NEW")), str(first.get(&"MORE_AGENT")), str(first.get(&"MORE_EXPORT")), str(first.get(&"MORE_RESTART"))])
 	var harness_at := order.find("[%s]" % I18n.t("Harness"))
 	var harness_part := order.slice(harness_at + 1)
 	harness_part.erase(str(first.get(&"MORE_DIAGNOSTIC")))  # solo si el plugin da el informe (m11-80)
-	_expect(session_part.slice(0, 4) == expected_start and harness_at > 3 and harness_part == PackedStringArray([str(first.get(&"MORE_SEPARATE_WINDOW")), str(first.get(&"MORE_SETTINGS")), str(first.get(&"MORE_EXTENSIONS")), str(first.get(&"MORE_TOOLS")), str(first.get(&"MORE_UPDATES"))]), "menú ⋯: sesión y después harness · %s" % [order])
+	_expect(session_part.slice(0, 5) == expected_start and harness_at > 4 and harness_part == PackedStringArray([str(first.get(&"MORE_SEPARATE_WINDOW")), str(first.get(&"MORE_SETTINGS")), str(first.get(&"MORE_EXTENSIONS")), str(first.get(&"MORE_TOOLS")), str(first.get(&"MORE_UPDATES"))]), "menú ⋯: sesión y después harness · %s" % [order])
 	var update_asked: Array = []
 	var on_update := func() -> void: update_asked.append(true)
 	first.connect(&"updates_requested", on_update)

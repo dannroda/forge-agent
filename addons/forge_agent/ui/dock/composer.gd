@@ -139,7 +139,7 @@ var _mention_button: Button
 var _commands_button: Button
 var _spacer: Control
 ## Cuánto se compactó la fila: 0 = completa, 1 = enviar sin texto y el agente cortado con «…» (su
-## nombre está en el tooltip; antes que esconder Planificar, `/` o `@`), 2 = sin medidor, 3 = sin `/`,
+## nombre está en el tooltip), 2 = sin medidor ni agente (queda en «⋯»; antes que Planificar), 3 = sin `/`,
 ## 4 = sin `@`, 5 = sin captura ni esfuerzo, 6 = el modelo se corta con «…», 7 = también el modo (m12-52).
 const MAX_COMPACT_LEVEL := 8
 ## El selector de agente cortado: el punto de estado, «…» y «▾».
@@ -1242,7 +1242,7 @@ func _fit_row() -> void:
 	_meter.visible = level < 3
 	_plan_button.visible = _cap("plan") and level < 4
 	_effort_button.visible = _effort_button.has_values() and level < 6
-	RowFit.clip(_agent_button, level >= 1, AGENT_CLIPPED_MIN)
+	RowFit.clip(_agent_button, level >= 1, AGENT_CLIPPED_MIN, level < 3)  # escondido, sigue en «⋯ → Agent ▸»
 	RowFit.clip(_model_button, level >= 7, 60)
 	RowFit.clip(_mode_button, level >= 8, MODE_CLIPPED_MIN)
 	_spacer.visible = level < 7
@@ -1281,7 +1281,7 @@ func _available_row_width() -> float:
 func _row_width(level: int) -> float:
 	var hidden: Array[Control] = []
 	if level >= 3:
-		hidden.append(_meter)
+		hidden.append_array([_meter, _agent_button])
 	if level >= 4:
 		hidden.append(_commands_button)
 		hidden.append(_plan_button)

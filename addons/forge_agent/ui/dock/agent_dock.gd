@@ -49,11 +49,7 @@ const HarnessPrompts := preload("../../session/harness_prompts.gd")
 const ChatEntry := preload("../../session/chat_entry.gd")
 const HarnessSettings := preload("../../core/harness_settings.gd")
 const HISTORY_MENU_SIZE := 30
-## Ids de los menús del header (m12-14).
-const AGENT_MENU_MANAGE := 1000
-## Cuentas de Claude Code en el menú del agente: AGENT_MENU_ACCOUNT + índice, y «Otra carpeta…».
-const AGENT_MENU_ACCOUNT := 2000
-const AGENT_MENU_ACCOUNT_OTHER := 1999
+## Ids de los menús del header (m12-14; los del agente, en agent_menu.gd).
 const NEW_MENU_SESSION := 0
 const NEW_MENU_TAB_COPY := 2
 const NEW_MENU_HANDOFF := 3
@@ -96,6 +92,7 @@ const MORE_UPDATES := 8
 const MORE_SEPARATE_WINDOW := 9
 const MORE_SESSION_CHANGES := 10
 const MORE_NEW := 11  # el submenú «New ▸»
+const MORE_AGENT := 12  # y «Agent ▸»
 ## Conectando más de esto, la línea de estado explica que la primera vez se descarga el agente.
 const CONNECTING_HINT_AFTER_S := 4
 ## «Trabajando…» en naranja, como el indicador de un agente en la terminal.
@@ -104,6 +101,7 @@ const WORKING_COLOR := Color("#e07a5f")
 const RECENT_SESSIONS := 5
 const AgentProfile := preload("../../core/agent_profile.gd")
 const AgentAccounts := preload("../../session/agents/agent_accounts.gd")
+const AgentMenu := preload("agent_menu.gd")
 const AccountChoices := preload("../../session/agents/account_choices.gd")
 const AccountSwitchMenu := preload("../account_switch_menu.gd")
 const AgentLog := preload("res://addons/anvil_mcp/common/core/agent_log.gd")
@@ -648,16 +646,15 @@ func _build_header() -> void:
 	_agent_chip.mouse_entered.connect(func() -> void: _agent_chip.tooltip_text = header_tooltip())
 	_agent_menu = PopupMenu.new()
 	_agent_menu.id_pressed.connect(func(id: int) -> void:
-		if id == AGENT_MENU_MANAGE:
+		if id == AgentMenu.MANAGE:
 			settings_requested.emit()
-		elif id == AGENT_MENU_ACCOUNT_OTHER:
+		elif id == AgentMenu.ACCOUNT_OTHER:
 			_pick_account_folder()
-		elif id >= AGENT_MENU_ACCOUNT and id - AGENT_MENU_ACCOUNT < _menu_accounts.size():
-			_on_account_selected(str(_menu_accounts[id - AGENT_MENU_ACCOUNT].dir))
+		elif id >= AgentMenu.ACCOUNT and id - AgentMenu.ACCOUNT < _menu_accounts.size():
+			_on_account_selected(str(_menu_accounts[id - AgentMenu.ACCOUNT].dir))
 		elif id >= 0 and id < _profiles.size():
 			_profile_button.select(id)
 			_on_profile_selected(id))
-	add_child(_agent_menu)
 	_new_menu = PopupMenu.new()
 	_new_menu.add_item(I18n.t("New session"), NEW_MENU_SESSION)
 	_new_menu.set_item_tooltip(0, I18n.t("Starts a new conversation in this tab."))
@@ -681,6 +678,7 @@ func _build_header() -> void:
 			new_tab_requested.emit(id == NEW_MENU_TAB_COPY))
 	_more_button = MenuButton.new()
 	_more_button.get_popup().add_child(_new_menu)  # submenú «New» de «⋯»
+	_more_button.get_popup().add_child(_agent_menu)  # y «Agent»: con el dock angosto el selector se esconde
 	_more_button.name = "MoreButton"
 	_more_button.flat = true
 	_more_button.text = "⋯"
@@ -773,31 +771,14 @@ func _can_logout() -> bool:
 	return _model.supports_logout() and _controller.is_connected_to_agent()
 
 func _show_agent_menu() -> void:
-	_agent_menu.clear()
-	var active := selected_profile()
-	for i in _profiles.size():
-		_agent_menu.add_radio_check_item(_profiles[i].display_name, i)
-		_agent_menu.set_item_checked(_agent_menu.item_count - 1, active != null and _profiles[i].id == active.id)
-		_agent_menu.set_item_tooltip(_agent_menu.item_count - 1, _profiles[i].command_line())
-	var menu := AgentAccounts.menu(active, _settings.accounts(AgentAccounts.variable_of(active))) if active else {}
-	_menu_accounts = menu.get("accounts", [] as Array[Dictionary])
-	var variable := str(menu.get("variable", ""))
-	if not variable.is_empty():
-		# Cada pestaña con su cuenta: otra carpeta de configuración, otro login.
-		_agent_menu.add_separator(I18n.t("%s account") % active.display_name)
-		for i in _menu_accounts.size():
-			var account := _menu_accounts[i]
-			var text := AgentAccounts.label_of(account) if not str(account.dir).is_empty() else I18n.t("The agent's default")
-			_agent_menu.add_radio_check_item(text, AGENT_MENU_ACCOUNT + i)
-			_agent_menu.set_item_checked(_agent_menu.item_count - 1, account.dir == menu.current)
-			_agent_menu.set_item_tooltip(_agent_menu.item_count - 1, "%s=%s" % [variable, account.dir] if not str(account.dir).is_empty() else I18n.t("Without %s: the agent uses its own folder.") % variable)
-		_agent_menu.add_item(I18n.t("Other folder…"), AGENT_MENU_ACCOUNT_OTHER)
-		_agent_menu.set_item_tooltip(_agent_menu.item_count - 1, I18n.t("Another configuration folder for this agent (%s). An empty one is a new account: the session asks you to sign in.") % variable)
-	if not _profiles.is_empty():
-		_agent_menu.add_separator()
-	_agent_menu.add_item(I18n.t("Manage agents…"), AGENT_MENU_MANAGE)
+	_fill_agent_menu()
 	_agent_menu.reset_size()  # abajo, en la fila del composer: se abre hacia arriba
 	_agent_menu.popup(Rect2i(Vector2i(_agent_chip.get_screen_position() - Vector2(0, _agent_menu.get_contents_minimum_size().y)), Vector2i.ZERO))
+
+
+func _fill_agent_menu() -> void:
+	var active := selected_profile()
+	_menu_accounts = AgentMenu.fill(_agent_menu, _profiles, active, AgentAccounts.menu(active, _settings.accounts(AgentAccounts.variable_of(active))) if active else {})
 
 ## El menú ⋯ (m12-59): primero lo de esta sesión, después la configuración del harness, cada parte
 ## con su título.
@@ -812,6 +793,9 @@ func _fill_more_menu() -> void:
 		_new_menu.set_item_disabled(_new_menu.get_item_index(NEW_MENU_HANDOFF), not can_handoff())
 		popup.add_submenu_node_item(I18n.t("New"), _new_menu, MORE_NEW)
 		popup.set_item_icon(popup.item_count - 1, AgentTheme.icon(&"Add"))
+	if _agent_menu:
+		_fill_agent_menu()
+		popup.add_submenu_node_item(I18n.t("Agent"), _agent_menu, MORE_AGENT)
 	popup.add_icon_item(AgentTheme.icon(&"Save"), I18n.t("Export session…"), MORE_EXPORT)
 	popup.set_item_tooltip(popup.item_count - 1, I18n.t("Saves this conversation as Markdown with its game captures, to share. You see a preview and choose what to take out first."))
 	popup.set_item_disabled(popup.item_count - 1, _model.entries().is_empty())
