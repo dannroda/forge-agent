@@ -18,5 +18,7 @@
 ^Rate limit reached
 ^You have reached your .* (usage|request|monthly|weekly|rate) limit
 ^Upgrade your plan to continue
+# Google Antigravity (agy acp): "Individual quota reached. Please upgrade your subscription…".
+^Individual quota reached
 # Sin patrones sueltos ("rate limit") ni códigos como insufficient_quota: la prosa del agente (o el
 # código del que habla) los dispararía. Los códigos se buscan solo en los errores (LIMIT_ERROR_KINDS).

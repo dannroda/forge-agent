@@ -23,6 +23,7 @@ func test_for_session_trusts_agent_info() -> void:
 	agy_model.commands = [{"name": "usage"}]
 	assert_eq(adapter.quota_command(agy_model), "/usage", "antigravity-acp lo publica: se pide")
 	assert_eq(adapter.quota_request(agy_model, "/x/agy_acp_server.par"), {"command": "/usage"}, "publicado: en la sesión")
+	assert_eq(adapter.quota_request(agy_model, "/usr/bin/agy"), {"program": "/usr/bin/agy", "args": ["usage", "--json"]}, "agy 1.6 publica /usage: igual su CLI (sirve en pleno turno)")
 	agy_model.commands = []
 	assert_eq(adapter.quota_request(agy_model, "/usr/bin/agy"), {"program": "/usr/bin/agy", "args": ["usage", "--json"]}, "agy acp: su CLI aparte")
 	assert_eq(adapter.quota_request(agy_model, "/x/agy_acp_server.par"), {}, "sin /usage ni agy: nada")

@@ -672,6 +672,10 @@ static func parse_reset_time(text: String, now: int) -> int:
 	var unix := RegEx.create_from_string("\\|\\s*(\\d{9,11})\\b").search(text)
 	if unix:
 		return int(unix.get_string(1))
+	# Antigravity: «Resets in 2h21m41s», relativo.
+	var relative := RegEx.create_from_string("(?i)resets?\\s+in\\s+(?:(\\d+)\\s*h)?\\s*(?:(\\d+)\\s*m)?\\s*(?:(\\d+)\\s*s)?").search(text)
+	if relative and not (relative.get_string(1) + relative.get_string(2) + relative.get_string(3)).is_empty():
+		return now + int(relative.get_string(1)) * 3600 + int(relative.get_string(2)) * 60 + int(relative.get_string(3))
 	var clock := RegEx.create_from_string("(?i)(?:resets?|reinicia|se reinicia)\\s+(?:at\\s+|a las\\s+|el\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").search(text)
 	if clock == null:
 		return 0

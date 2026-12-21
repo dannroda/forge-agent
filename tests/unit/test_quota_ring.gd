@@ -115,3 +115,37 @@ func test_click_requests_refresh() -> void:
 	var rows := ring.hint_rows()
 	assert_true(rows.any(func(row: Dictionary) -> bool: return "refresh" in str(row.get("text", "")).to_lower()), "el panel indica cómo actualizar")
 	ring.free()
+
+
+## Clic en el anillo: pide la cuota, abre el panel y lo deja abierto aunque salga el mouse; el pie dice
+## que se está actualizando hasta que llega el dato. Un clic afuera lo cierra.
+func test_click_refreshes_and_pins_the_panel() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var monitor := QuotaMonitor.new()
+	monitor.setup(AgentLog.new())
+	monitor.now_provider = func() -> int: return NOW
+	monitor.observe_update(_update(0.36, 0.84))
+	var ring := QuotaRing.new()
+	ring.setup(monitor, Color.ORANGE)
+	tree.root.add_child(ring)
+	await tree.process_frame
+	var asked := [0]
+	ring.refresh_requested.connect(func() -> void: asked[0] += 1)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	ring._gui_input(click)
+	assert_eq(asked[0], 1, "pide la cuota")
+	assert_true(ring.is_hint_visible(), "abre el panel")
+	assert_eq(ring.refresh_footer(), "Refreshing quota…", "el pie dice que se actualiza")
+	ring.mouse_exited.emit()
+	assert_true(ring.is_hint_visible(), "sacar el mouse no lo cierra")
+	monitor.observe_update(_update(0.4, 0.84))
+	assert_eq(ring.refresh_footer(), "Click to refresh quota", "llegó el dato")
+	var outside := InputEventMouseButton.new()
+	outside.button_index = MOUSE_BUTTON_LEFT
+	outside.pressed = true
+	outside.position = ring.get_global_rect().end + Vector2(50, 50)
+	ring._input(outside)
+	assert_false(ring.is_hint_visible(), "un clic afuera lo cierra")
+	ring.queue_free()

@@ -4,6 +4,14 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Fixed
+
+- **Google Antigravity's quota stopped updating**: since 1.6, `agy acp` publishes `/usage`, so the quota was asked through the session (only between turns, and its answer couldn't be read) and the ring kept old figures. With `agy`, the quota now always comes from `agy usage --json`, also during a turn.
+
+- **Antigravity's «Individual quota reached» is now a plan limit**: sending is locked until the reset time it gives («Resets in 2h21m41s»), like with the other agents.
+
+- **Refreshing the quota from the ring**: clicking the ring refreshes the quota and opens its panel, which stays open (it says «Refreshing quota…» until the data arrives) until you click elsewhere. Before, the panel closed as soon as the mouse left the ring.
+
 ## [0.8.3] - 2026-12-21
 
 ### Fixed

@@ -22,7 +22,14 @@ func quota_command(model: RefCounted) -> String:
 	return "/usage" if commands.any(func(command: Variant) -> bool: return command is Dictionary and command.get("name") == "usage") else ""
 
 
-## `agy acp` no tiene `/usage`, pero su CLI sí: `agy usage --json`, local y sin tokens (~3 s).
+## Con `agy`, siempre su CLI: `agy usage --json`, local, sin tokens (~3 s) y también durante un turno.
+## Desde la 1.6 `agy acp` publica `/usage`, pero por la sesión solo se puede pedir con la sesión libre
+## y su respuesta no es este JSON: la cuota quedaba congelada.
+func quota_request(model: RefCounted, command: String) -> Dictionary:
+	var process := quota_process(command)
+	return process if not process.is_empty() else super(model, command)
+
+
 func quota_process(command: String) -> Dictionary:
 	return {"program": command, "args": ["usage", "--json"]} if command.get_file().get_basename() == "agy" else {}
 

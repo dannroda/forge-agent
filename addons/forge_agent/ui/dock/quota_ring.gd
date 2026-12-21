@@ -25,8 +25,11 @@ const HINT_WIDTH_PX := 280
 const HINT_MARGIN_X_PX := 12
 const HINT_MARGIN_Y_PX := 10
 const BAR_HEIGHT_PX := 6
+## Lo que puede tardar la consulta (agy usage ~3 s, /usage de Claude más): pasado esto el pie deja de
+## decir «Actualizando…» aunque no haya llegado nada.
+const REFRESH_SHOWN_MS := 25000
 
-## Clic en el anillo: pide volver a consultar la cuota (m11-103).
+## Clic en el anillo: pide volver a consultar la cuota (m11-103) y deja el panel abierto.
 signal refresh_requested
 
 var _quota: QuotaMonitor
@@ -40,6 +43,10 @@ var hint_text: String = ""
 var _hint_panel: PanelContainer
 var _hint_rows: VBoxContainer
 var _hover_timer: Timer
+## Abierto con un clic: no se cierra al sacar el mouse, sí con un clic afuera.
+var _pinned := false
+## Cuándo se pidió la cuota con un clic (0 = no hay pedido): hasta que llega, el pie lo dice.
+var _refresh_msec := 0
 
 
 func setup(quota: QuotaMonitor, accent: Color) -> void:
@@ -58,16 +65,30 @@ func _ready() -> void:
 	_hover_timer.timeout.connect(_show_hint)
 	add_child(_hover_timer)
 	mouse_entered.connect(_hover_timer.start)
-	mouse_exited.connect(_hide_hint)
+	mouse_exited.connect(func() -> void:
+		if not _pinned:
+			_hide_hint())
 	if _quota:
-		_quota.changed.connect(refresh)
+		_quota.changed.connect(func() -> void:
+			_refresh_msec = 0
+			refresh())
 	refresh()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_refresh_msec = Time.get_ticks_msec()
 		refresh_requested.emit()
+		_pinned = true
+		_show_hint()
 		accept_event()
+
+
+## Con el panel fijo, un clic fuera del anillo lo cierra (no se consume: el clic sigue su camino).
+func _input(event: InputEvent) -> void:
+	if _pinned and event is InputEventMouseButton and event.pressed and not get_global_rect().has_point(event.position):
+		_pinned = false
+		_hide_hint()
 
 
 func _notification(what: int) -> void:
@@ -172,6 +193,7 @@ func _hint_bar(row: Dictionary) -> Control:
 
 
 func _hide_hint() -> void:
+	_pinned = false
 	if _hover_timer:
 		_hover_timer.stop()
 	if _hint_panel:
@@ -259,7 +281,7 @@ func hint_rows() -> Array[Dictionary]:
 	if not _quota.has_data():
 		if not _quota.is_limited():
 			rows.append({"kind": "text", "text": I18n.t("No data yet: Claude Code and Google Antigravity report it when the session opens, through their CLI. Other agents may not report it.")})
-		rows.append({"kind": "title", "text": I18n.t("Click to refresh quota")})
+		rows.append({"kind": "title", "text": refresh_footer()})
 		return rows
 	if _quota.is_stale():
 		rows.append({"kind": "text", "text": stale_text(_quota)})
@@ -286,8 +308,15 @@ func hint_rows() -> Array[Dictionary]:
 		rows.append({"kind": "title", "text": group_name})
 		for window: String in windows:
 			rows.append(_window_row(I18n.t(QuotaMonitor.WINDOW_LABELS[window]), group[window]))
-	rows.append({"kind": "title", "text": I18n.t("Click to refresh quota")})
+	rows.append({"kind": "title", "text": refresh_footer()})
 	return rows
+
+
+## El pie del panel: cómo actualizar, o que se está actualizando (tras un clic, hasta que llega).
+func refresh_footer() -> String:
+	if _refresh_msec > 0 and Time.get_ticks_msec() - _refresh_msec < REFRESH_SHOWN_MS:
+		return I18n.t("Refreshing quota…")
+	return I18n.t("Click to refresh quota")
 
 
 ## La cuota guardada de la vez anterior (m11-100): de cuándo es y que ahora puede ser más.

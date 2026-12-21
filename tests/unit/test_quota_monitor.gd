@@ -112,6 +112,8 @@ func test_parse_reset_time() -> void:
 	var later := posmod(local_hour + 2, 24)
 	var expected := local_midnight + later * 3600 + (86400 if later < local_hour + 2 else 0)
 	assert_eq(QuotaMonitor.parse_reset_time("You've hit your limit · resets %02d:00" % later, NOW), expected, "HH:MM, dentro de 2 h")
+	assert_eq(QuotaMonitor.parse_reset_time("Individual quota reached. Resets in 2h21m41s.", NOW), NOW + 2 * 3600 + 21 * 60 + 41, "Antigravity: relativo")
+	assert_eq(QuotaMonitor.parse_reset_time("Resets in 45m", NOW), NOW + 45 * 60, "solo minutos")
 	var hour12 := later % 12
 	var text12 := "resets %d%s (UTC)" % [12 if hour12 == 0 else hour12, "pm" if later >= 12 else "am"]
 	assert_eq(QuotaMonitor.parse_reset_time(text12, NOW), expected, "formato am/pm: " + text12)
