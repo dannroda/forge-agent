@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-21
+
 ### Added
 
 - **Effort selector**: next to the model selector, the composer now lets you pick the model's effort for the session (Low to Max), when the agent offers it (Claude Code does). It follows the model: levels change with it, and models without effort hide it.
