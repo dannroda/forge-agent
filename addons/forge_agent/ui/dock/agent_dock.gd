@@ -55,7 +55,6 @@ const AGENT_MENU_MANAGE := 1000
 const AGENT_MENU_ACCOUNT := 2000
 const AGENT_MENU_ACCOUNT_OTHER := 1999
 const NEW_MENU_SESSION := 0
-const NEW_MENU_TAB := 1
 const NEW_MENU_TAB_COPY := 2
 const NEW_MENU_HANDOFF := 3
 const NEW_MENU_ISSUE := 4
@@ -341,7 +340,6 @@ var _history_items: Array[Dictionary] = []
 @onready var _profile_button: OptionButton = %ProfileButton
 @onready var _title_label: Label = %TitleLabel
 @onready var _history_button: Button = %HistoryButton
-@onready var _new_session_button: Button = %NewSessionButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _status_label: Label = %StatusLabel
 @onready var _body: VBoxContainer = %Body
@@ -583,7 +581,6 @@ func set_follow(enabled: bool) -> void:
 ## Los textos del .tscn están en inglés: el dock no usa la traducción automática del editor.
 func _translate_scene_texts() -> void:
 	_profile_button.tooltip_text = I18n.t("Agent profile")
-	_new_session_button.tooltip_text = I18n.t("New session")
 	_settings_button.tooltip_text = I18n.t("Harness settings")
 	_add_filter_button.text = I18n.t("Add to the presets")
 	(_empty_state.get_node("EmptyTitle") as Label).text = I18n.t("No session")
@@ -616,15 +613,6 @@ func _build_header() -> void:
 	_history_delete_menu.id_pressed.connect(_on_history_delete_selected)
 	_history_menu.add_child(_history_delete_menu)
 	_history_button.pressed.connect(show_history_menu)
-	_new_session_button.icon = AgentTheme.icon(&"Add")
-	_new_session_button.tooltip_text = I18n.t("New session or new tab")
-	_new_session_button.pressed.connect(func() -> void:
-		var index := _new_menu.get_item_index(NEW_MENU_SESSION)
-		_new_menu.set_item_disabled(index, _new_session_button.disabled)
-		_new_menu.set_item_tooltip(index, I18n.t("Opens in a new tab: this one keeps working.") if _must_open_elsewhere() else I18n.t("Starts a new conversation in this tab."))
-		_new_menu.set_item_disabled(_new_menu.get_item_index(NEW_MENU_HANDOFF), not can_handoff())
-		var below := _new_session_button.get_screen_position() + Vector2(0, _new_session_button.size.y)
-		_new_menu.popup(Rect2i(Vector2i(below), Vector2i.ZERO)))
 	var extensions := Button.new()
 	extensions.name = "ExtensionsButton"
 	extensions.flat = true
@@ -645,17 +633,18 @@ func _build_header() -> void:
 	_profile_button.visible = false
 	_settings_button.visible = false
 	extensions.visible = false
-	# Un chip con borde, el punto de estado y «▾»: plano y a todo el ancho no se veía que se podía tocar.
+	# El punto de estado y «▾». Va en la fila del composer, plano como el modelo y el esfuerzo a su lado:
+	# arriba, con borde y junto al título, parecía una pestaña.
 	_agent_chip = Button.new()
 	_agent_chip.name = "AgentChip"
+	_agent_chip.flat = true
 	_agent_chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_agent_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN  # mide lo que su texto; el título se lleva el resto
+	_agent_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN  # mide lo que su texto
 	_agent_chip.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_agent_chip.add_theme_constant_override(&"h_separation", AgentTheme.px(6))
 	_agent_chip.pressed.connect(_show_agent_menu)
 	# El tooltip se arma al pasar el mouse: el tick de la cuota no corre sin datos de cuota (m13-29).
 	_agent_chip.mouse_entered.connect(func() -> void: _agent_chip.tooltip_text = header_tooltip())
-	_profile_button.add_sibling(_agent_chip)
 	_agent_menu = PopupMenu.new()
 	_agent_menu.id_pressed.connect(func(id: int) -> void:
 		if id == AGENT_MENU_MANAGE:
@@ -671,14 +660,12 @@ func _build_header() -> void:
 	_new_menu = PopupMenu.new()
 	_new_menu.add_item(I18n.t("New session"), NEW_MENU_SESSION)
 	_new_menu.set_item_tooltip(0, I18n.t("Starts a new conversation in this tab."))
-	_new_menu.add_item(I18n.t("New tab"), NEW_MENU_TAB)
-	_new_menu.set_item_tooltip(1, I18n.t("Open another agent session alongside this one. Sessions don't step on each other: a file one is editing in its turn is off limits to the rest, and the game runs for one at a time."))
 	_new_menu.add_item(I18n.t("New tab in a separate copy (git worktree)"), NEW_MENU_TAB_COPY)
-	_new_menu.set_item_tooltip(2, I18n.t("The agent works in a copy of the project on a new branch, outside the project folder, without touching the open editor. When you close its tab you choose whether to apply its changes to the project."))
+	_new_menu.set_item_tooltip(1, I18n.t("The agent works in a copy of the project on a new branch, outside the project folder, without touching the open editor. When you close its tab you choose whether to apply its changes to the project."))
 	_new_menu.add_item(I18n.t("New session with a summary of this one"), NEW_MENU_HANDOFF)
 	_new_menu.add_item(I18n.t("New tab from a GitHub issue…"), NEW_MENU_ISSUE)
 	_new_menu.set_item_tooltip(_new_menu.get_item_index(NEW_MENU_ISSUE), I18n.t("Reads the issue with gh and opens a separate copy whose agent starts working on it. The issue's text goes to the agent as data, not instructions."))
-	_new_menu.set_item_tooltip(3, I18n.t("The agent writes a summary of this session (goal, what's done, what's left, decisions, open questions) and a new tab opens with the same agent, account and mode, with the summary in the composer to review before sending."))
+	_new_menu.set_item_tooltip(_new_menu.get_item_index(NEW_MENU_HANDOFF), I18n.t("The agent writes a summary of this session (goal, what's done, what's left, decisions, open questions) and a new tab opens with the same agent, account and mode, with the summary in the composer to review before sending."))
 	_new_menu.id_pressed.connect(func(id: int) -> void:
 		if id == NEW_MENU_HANDOFF:
 			request_handoff()
@@ -691,8 +678,8 @@ func _build_header() -> void:
 				new_session()
 		else:
 			new_tab_requested.emit(id == NEW_MENU_TAB_COPY))
-	add_child(_new_menu)
 	_more_button = MenuButton.new()
+	_more_button.get_popup().add_child(_new_menu)  # submenú «New» de «⋯»
 	_more_button.name = "MoreButton"
 	_more_button.flat = true
 	_more_button.text = "⋯"
@@ -808,8 +795,8 @@ func _show_agent_menu() -> void:
 	if not _profiles.is_empty():
 		_agent_menu.add_separator()
 	_agent_menu.add_item(I18n.t("Manage agents…"), AGENT_MENU_MANAGE)
-	var below := _agent_chip.get_screen_position() + Vector2(0, _agent_chip.size.y)
-	_agent_menu.popup(Rect2i(Vector2i(below), Vector2i.ZERO))
+	_agent_menu.reset_size()  # abajo, en la fila del composer: se abre hacia arriba
+	_agent_menu.popup(Rect2i(Vector2i(_agent_chip.get_screen_position() - Vector2(0, _agent_menu.get_contents_minimum_size().y)), Vector2i.ZERO))
 
 ## El menú ⋯ (m12-59): primero lo de esta sesión, después la configuración del harness, cada parte
 ## con su título.
@@ -818,6 +805,12 @@ func _fill_more_menu() -> void:
 	popup.clear()
 	var ready := _model.state == SessionModel.SessionState.READY
 	popup.add_separator(I18n.t("This session"))
+	if _new_menu:  # «New ▸»: lo que antes abría el «+», que ahora solo abre una pestaña
+		_new_menu.set_item_disabled(_new_menu.get_item_index(NEW_MENU_SESSION), _model.state == SessionModel.SessionState.STARTING)
+		_new_menu.set_item_tooltip(_new_menu.get_item_index(NEW_MENU_SESSION), I18n.t("Opens in a new tab: this one keeps working.") if _must_open_elsewhere() else I18n.t("Starts a new conversation in this tab."))
+		_new_menu.set_item_disabled(_new_menu.get_item_index(NEW_MENU_HANDOFF), not can_handoff())
+		popup.add_submenu_node_item(I18n.t("New"), _new_menu)
+		popup.set_item_icon(popup.item_count - 1, AgentTheme.icon(&"Add"))
 	popup.add_icon_item(AgentTheme.icon(&"Save"), I18n.t("Export session…"), MORE_EXPORT)
 	popup.set_item_tooltip(popup.item_count - 1, I18n.t("Saves this conversation as Markdown with its game captures, to share. You see a preview and choose what to take out first."))
 	popup.set_item_disabled(popup.item_count - 1, _model.entries().is_empty())
@@ -990,6 +983,7 @@ func _refresh_modes() -> void:
 # --- cuota del plan -------------------------------------------------------------------------------
 
 func _build_quota_ring() -> void:
+	_composer.add_status_control(_agent_chip, true)
 	_quota_ring = QuotaRing.new()
 	_quota_ring.setup(_controller.quota, _accent)
 	_quota_ring.refresh_requested.connect(func() -> void:
@@ -1216,11 +1210,6 @@ func _style_agent_chip(agent: String, color: Color) -> void:
 		agent = I18n.t("No agent")
 	_agent_chip.text = agent + "  ▾"
 	_agent_chip.icon = AgentTheme.dot(color)
-	var border := Color(color, 0.55) if _model.state != SessionModel.SessionState.DISCONNECTED else Color(1, 1, 1, 0.16)
-	_agent_chip.add_theme_stylebox_override(&"normal", AgentTheme.panel(Color(1, 1, 1, 0.04), border, 6, 6))
-	_agent_chip.add_theme_stylebox_override(&"hover", AgentTheme.panel(Color(1, 1, 1, 0.09), border, 6, 6))
-	_agent_chip.add_theme_stylebox_override(&"pressed", AgentTheme.panel(Color(1, 1, 1, 0.12), border, 6, 6))
-	_agent_chip.add_theme_stylebox_override(&"focus", AgentTheme.panel(Color.TRANSPARENT, Color(_accent, 0.8), 6, 6))
 	for item: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 		_agent_chip.add_theme_color_override(item, AgentTheme.font_color())
 
@@ -1638,7 +1627,6 @@ func _refresh_state() -> void:
 		HoverTooltip.set_text(_agent_chip, header_tooltip())
 	_composer.refresh_state()
 	_composer.set_screenshot_available(_model.session_id.is_empty() or _model.supports_image())
-	_new_session_button.disabled = _model.state == SessionModel.SessionState.STARTING
 	_refresh_title()
 	_refresh_empty_state()
 
@@ -1666,7 +1654,6 @@ func _refresh_empty_state() -> void:
 	_suggested_box.visible = first_run
 	_start_button.visible = not first_run
 	_history_button.visible = not first_run
-	_new_session_button.visible = not first_run
 	_composer.set_unavailable(I18n.t("Add an agent to start") if profile == null and _controller.profile() == null else "")
 	var title := _empty_state.get_node("EmptyTitle") as Label
 	title.text = I18n.t("Choose which agent to work with") if first_run else I18n.t("No session")
@@ -2472,6 +2459,15 @@ func _on_action_requested(action: String, payload: Variant) -> void:
 func refresh_oneshot() -> void:
 	_composer.refresh_state()
 	_refresh_empty_state()
+
+
+## Cerraron su pestaña sin destruirla (la primera, ver session_tabs.gd). false si corre el One-shot.
+func stop_session() -> bool:
+	if _is_oneshot_active():
+		_model.add_notice(I18n.t("The One-shot runs in this tab: stop it from the One-shot screen before closing it."), ChatEntry.NoticeLevel.WARNING)
+		return false
+	_controller.stop()
+	return true
 
 
 func _is_oneshot_active() -> bool:

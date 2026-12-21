@@ -25,8 +25,7 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	var bar: TabBar = tabs.get(&"_bar")
 	if bar.tab_count != 1 or bar.get_tab_button_icon(0) != null:
 		failures.append("la primera sesión no va sola y sin botón de cerrar")
-	(tabs.find_child("NewSessionTabButton", true, false) as Button).pressed.emit()
-	(tabs.get(&"_new_menu") as PopupMenu).id_pressed.emit(0)
+	(tabs.find_child("NewSessionTabButton", true, false) as Button).pressed.emit()  # abre la pestaña, sin menú
 	await tree.process_frame
 	await tree.process_frame
 	var ids: PackedStringArray = tabs.call(&"ids")
@@ -52,13 +51,10 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 				token = str(variable.value)
 	if token.is_empty() or token == server.get(&"token"):
 		failures.append("la segunda sesión no tiene token propio del server MCP: %s" % [entries])
-	# m12-50: con dos, la principal (sin X) lleva el pin del editor, de 16 px como mucho, y su tooltip.
-	if bar.get_tab_icon(0) == null or bar.get_tab_icon(0) != EditorInterface.get_editor_theme().get_icon(&"Pin", &"EditorIcons"):
-		failures.append("la pestaña principal no lleva el pin del editor")
-	elif bar.get_tab_icon_max_width(0) <= 0 or bar.get_tab_icon_max_width(0) > 16 * EditorInterface.get_editor_scale():
-		failures.append("el pin de la principal no está acotado: %d px" % bar.get_tab_icon_max_width(0))
-	if not bar.get_tab_tooltip(0).contains(I18n.t("Main session: it can't be closed. Review marks and Remote Control use it. To start over: + → New session.")):
-		failures.append("la pestaña principal no dice que es fija: %s" % bar.get_tab_tooltip(0))
+	# Con dos, las dos se cierran (la X del editor) y la primera no lleva pin ni ícono.
+	var close_icon := EditorInterface.get_editor_theme().get_icon(&"Close", &"EditorIcons")
+	if bar.get_tab_button_icon(0) != close_icon or bar.get_tab_button_icon(1) != close_icon or bar.get_tab_icon(0) != null:
+		failures.append("con dos pestañas, no se pueden cerrar las dos o la primera lleva ícono")
 	if bar.get_tab_icon(1) != null:
 		failures.append("la segunda pestaña lleva un ícono")
 	await _save_shot(tree, tabs, "%s_two_tabs.png" % prefix)
@@ -236,8 +232,7 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	var first_model := main_plugin.get(&"_model") as SessionModel
 	first_model.set_state(SessionModel.SessionState.PROMPTING)
 	await tree.process_frame
-	var new_button: Button = dock.get(&"_new_session_button")
-	if new_button.disabled or not dock.call(&"_must_open_elsewhere"):
+	if not dock.call(&"_must_open_elsewhere"):
 		failures.append("con un turno en curso, «Nueva sesión» sigue bloqueada")
 	var originals := dock.get_signal_connection_list(&"open_elsewhere_requested")
 	for connection: Dictionary in originals:
@@ -289,7 +284,7 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	(main_plugin.get(&"_model") as SessionModel).set_harness_mode(SessionModel.HarnessMode.ASK)
 
 	# m11-09: una sesión en una copia aparte (git worktree de este repo, al lado).
-	(tabs.get(&"_new_menu") as PopupMenu).id_pressed.emit(1)
+	tabs.emit_signal(&"new_session_requested", true)  # «⋯ → New → en una copia aparte»
 	var deadline := Time.get_ticks_msec() + 30000
 	while (tabs.call(&"ids") as PackedStringArray).size() < 2 and Time.get_ticks_msec() < deadline:
 		await tree.process_frame
@@ -335,6 +330,36 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 		await tree.process_frame
 	if (tabs.call(&"ids") as PackedStringArray).size() != 1 or DirAccess.dir_exists_absolute(copy_dir):
 		failures.append("cerrar una copia sin cambios no la borró: %s" % copy_dir)
+	failures.append_array(await _check_first_tab_closes(tree, main_plugin, tabs))
+	return failures
+
+
+## La primera pestaña se cierra como las demás si hay otra: se detiene y se oculta (su dock sigue,
+## es la del plugin), y el próximo «+» la vuelve a mostrar al final, elegida y con una sesión nueva.
+func _check_first_tab_closes(tree: SceneTree, main_plugin: Object, tabs: Control) -> PackedStringArray:
+	var bar: TabBar = tabs.get(&"_bar")
+	var plus := tabs.find_child("NewSessionTabButton", true, false) as Button
+	plus.pressed.emit()
+	await tree.process_frame
+	var ids: PackedStringArray = tabs.call(&"ids")
+	if ids.size() != 2:
+		return ["«+» no abrió la segunda pestaña: %s" % [ids]]
+	var first_model := main_plugin.get(&"_model") as SessionModel
+	bar.tab_button_pressed.emit(0)
+	await tree.process_frame
+	var after_close: PackedStringArray = tabs.call(&"ids")
+	var failures: PackedStringArray = []
+	if after_close != PackedStringArray([ids[1]]) or str(tabs.call(&"active_id")) != ids[1] or first_model.state != SessionModel.SessionState.DISCONNECTED:
+		failures.append("cerrar la primera: quedan %s, activa %s, estado %d" % [after_close, tabs.call(&"active_id"), first_model.state])
+	if bar.get_tab_button_icon(bar.current_tab) != null:
+		failures.append("sola, la pestaña que queda sigue con X")
+	plus.pressed.emit()
+	await tree.process_frame
+	var reopened: PackedStringArray = tabs.call(&"ids")
+	if reopened != PackedStringArray([ids[1], ids[0]]) or str(tabs.call(&"active_id")) != ids[0]:
+		failures.append("«+» no reusó la primera, al final y elegida: %s, activa %s" % [reopened, tabs.call(&"active_id")])
+	main_plugin.call(&"_close_session_tab", ids[1])
+	await tree.process_frame
 	return failures
 
 

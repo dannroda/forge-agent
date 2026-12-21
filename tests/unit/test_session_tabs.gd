@@ -35,39 +35,64 @@ func test_copy_tab_is_marked() -> void:
 	assert_true(bar.get_tab_icon(1) != null or bar.get_tab_title(1).begins_with("⎘ "), "marcada · %s" % bar.get_tab_title(1))
 	assert_true(bar.get_tab_title(1).ends_with("Session 2"), "el nombre entero, sin sufijo")
 	assert_true(bar.get_tab_tooltip(1).contains("branch agent/copy-1"), "la rama en el tooltip · " + bar.get_tab_tooltip(1))
-	assert_true(not tabs.is_copy("s1") and bar.get_tab_title(0) == "Session 1", "la otra no (lleva el pin de la principal, no la copia)")
+	assert_true(not tabs.is_copy("s1") and bar.get_tab_title(0) == "Session 1", "la otra no")
 	tabs.remove_session("s2")
 	assert_false(tabs.is_copy("s2"), "al cerrarla se olvida")
 	tabs.free()
 
 
-## m12-50: la principal no tiene X (m7-44); con otra pestaña al lado lleva el pin del editor y un
-## tooltip que dice por qué y cómo empezar de cero. Sola, nada (la fila de pestañas ni se ve).
-func test_main_tab_is_pinned() -> void:
+class _Dock extends Control:
+	var stops := 0
+	var starts := 0
+	var can_stop := true
+	func stop_session() -> bool:
+		stops += 1
+		return can_stop
+	func start_session() -> void:
+		starts += 1
+
+
+## Todas las pestañas se cierran mientras quede otra, la primera también: se detiene y se oculta, y
+## el próximo «+» la vuelve a mostrar al final con una sesión nueva. Sola, ninguna lleva X.
+func test_first_tab_closes_and_is_reused() -> void:
 	var tabs := SessionTabs.new()
-	tabs.add_session("s1", Control.new(), SessionModel.new(), "Session 1")
+	var first := _Dock.new()
+	tabs.add_session("s1", first, SessionModel.new(), "Session 1")
 	var bar: TabBar = tabs.get(&"_bar")
-	assert_false(tabs.is_pinned("s1"), "sola no se marca")
-	assert_false(bar.get_tab_tooltip(0).contains("Main session"), "ni en el tooltip")
+	assert_true(bar.get_tab_button_icon(0) == null, "sola, sin X")
+	assert_true((tabs.get(&"_row") as Control).visible, "la fila se ve igual: su «+» es el único")
 	tabs.add_session("s2", Control.new(), SessionModel.new(), "Session 2")
-	assert_true(tabs.is_pinned("s1") and not tabs.is_pinned("s2"), "con dos, solo la principal")
-	assert_true(bar.get_tab_icon(0) == AgentTheme.icon(SessionTabs.PIN_ICON), "el pin del editor (null sin su tema)")
-	assert_eq(bar.get_tab_title(0), "Session 1", "el nombre entero: el pin no ocupa texto")
-	var tip := bar.get_tab_tooltip(0)
-	assert_true(tip.contains("Main session: it can't be closed.") and tip.contains("+ → New session"), "tooltip · " + tip)
-	assert_true(tip.contains("Double-click to rename"), "sigue diciendo cómo renombrarla")
-	assert_false(bar.get_tab_tooltip(1).contains("Main session"), "la otra no")
-	# Una espera de permiso suma «⚠» al título sin sacar el pin.
+	var close_icon := AgentTheme.icon(&"Close")  # null sin el tema del editor: el ícono lo mira sessions_check
+	assert_true(bar.get_tab_button_icon(0) == close_icon and bar.get_tab_button_icon(1) == close_icon, "con dos, X en las dos")
+	assert_eq(bar.get_tab_title(0), "Session 1", "sin pin ni marca")
 	var model: SessionModel = tabs.get(&"_models")["s1"]
 	var request := PermissionRequest.new()
 	model.add_permission(request)
-	assert_true(bar.get_tab_title(0).begins_with("⚠ ") and tabs.is_pinned("s1"), "⚠ y pin · " + bar.get_tab_title(0))
 	var icon := bar.get_tab_icon(0)
-	assert_true(icon != null and icon.get_image().get_pixel(icon.get_height() / 2, icon.get_height() / 2).is_equal_approx(tabs.accent), "y el punto en el acento (m21-03)")
+	assert_true(bar.get_tab_title(0).begins_with("⚠ ") and icon != null and icon.get_image().get_pixel(icon.get_height() / 2, icon.get_height() / 2).is_equal_approx(tabs.accent), "esperando: ⚠ y el punto en el acento (m21-03)")
 	request.cancel()
-	tabs.remove_session("s2")
-	assert_false(tabs.is_pinned("s1"), "sola otra vez, sin pin")
-	assert_true(bar.get_tab_icon(0) == null and not bar.get_tab_tooltip(0).contains("Main session"), "y sin tooltip de principal")
+	first.can_stop = false  # corre el One-shot
+	tabs.select("s1")
+	bar.tab_button_pressed.emit(0)
+	assert_eq(tabs.ids(), PackedStringArray(["s1", "s2"]), "si no se puede detener, no se cierra")
+	first.can_stop = true
+	var closed: Array[String] = []
+	tabs.close_requested.connect(func(id: String) -> void: closed.append(id))
+	bar.tab_button_pressed.emit(0)
+	assert_eq(tabs.ids(), PackedStringArray(["s2"]), "la primera se cerró")
+	assert_true(closed.is_empty() and first.stops == 2, "la detuvo su dock, no el plugin")
+	assert_eq(tabs.active_id(), "s2", "queda elegida la otra")
+	assert_true(bar.get_tab_button_icon(1) == null, "sola, la otra pierde la X")
+	var asked: Array[bool] = []
+	tabs.new_session_requested.connect(func(in_copy: bool) -> void: asked.append(in_copy))
+	(tabs.find_child("NewSessionTabButton", true, false) as Button).pressed.emit()
+	assert_true(asked.is_empty() and first.starts == 1, "«+» reusa la primera con una sesión nueva")
+	assert_eq(tabs.ids(), PackedStringArray(["s2", "s1"]), "al final")
+	assert_eq(tabs.active_id(), "s1", "y elegida")
+	(tabs.find_child("NewSessionTabButton", true, false) as Button).pressed.emit()
+	assert_eq(asked, [false] as Array[bool], "con todas abiertas, «+» pide otra")
+	bar.tab_button_pressed.emit(0)
+	assert_eq(closed, ["s2"] as Array[String], "las demás las cierra el plugin")
 	tabs.free()
 
 

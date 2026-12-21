@@ -1,10 +1,11 @@
 @tool
 extends VBoxContainer
 ## Varias sesiones del agente abiertas a la vez (m7-44): una pestaña por sesión, cada una con su
-## dock completo, y «+» para abrir otra, como las pestañas de un navegador. La primera no se cierra:
-## solo las demás llevan el botón de cerrar. Doble clic en una pestaña la renombra.
+## dock completo, y «+» para abrir otra, como las pestañas de un navegador. Todas se cierran mientras
+## quede otra; la primera (la del plugin) no se destruye: se oculta y el próximo «+» la reusa.
+## Doble clic en una pestaña la renombra.
 
-## «+»: otra sesión; `in_copy`, en una copia aparte del proyecto (git worktree, m11-09).
+## «+»: otra sesión; `in_copy` (desde «⋯ → New» del dock), en una copia aparte del proyecto (git worktree, m11-09).
 signal new_session_requested(in_copy: bool)
 signal close_requested(id: String)
 signal active_changed(id: String)
@@ -17,8 +18,6 @@ signal sessions_changed
 const NAME_MAX := 40
 ## Ícono del editor de la pestaña de una copia aparte (sin él, «⎘» delante del nombre).
 const COPY_ICON := &"Duplicate"
-## Ícono de la pestaña de la sesión principal, que no se cierra (m12-50).
-const PIN_ICON := &"Pin"
 ## El punto de estado de cada pestaña (m21-03): trabajando y turno sin mirar. Esperarte va en `accent`.
 const BUSY_COLOR := Color("#4fc1a6")
 const UNREAD_COLOR := Color("#6ea8fe")
@@ -35,12 +34,15 @@ var accent := Color("#f0a85a")
 var bar_hidden := false:
 	set(value):
 		bar_hidden = value
-		_row.visible = _ids.size() > 1 and not bar_hidden
+		_row.visible = not bar_hidden
 var _bar: TabBar
-## La fila de pestañas: solo con dos sesiones o más (m12-14); con una, el «+» del dock abre otra.
+## La fila de pestañas, también con una sola: su «+» es el único que abre otra.
 var _row: HBoxContainer
 var _add_button: Button
-var _new_menu: PopupMenu
+## La primera pestaña, la del plugin: al cerrarla se oculta y el próximo «+» la reusa.
+var _keep_id := ""
+## Pestañas cerradas que siguen vivas, ocultas en la barra (la primera).
+var _closed: Dictionary = {}  # id -> true
 ## Los docks, uno encima del otro (se ve el de la pestaña activa); como contenedor, pide el mínimo
 ## del dock visible, igual que cuando el dock iba solo.
 var _stack: MarginContainer
@@ -72,7 +74,7 @@ func _init() -> void:
 	add_theme_constant_override(&"separation", 0)
 	var row := HBoxContainer.new()
 	row.name = "SessionTabsRow"
-	row.visible = false
+	row.visible = not bar_hidden
 	_row = row
 	add_child(row)
 	_bar = TabBar.new()
@@ -83,8 +85,8 @@ func _init() -> void:
 	_bar.tab_close_display_policy = TabBar.CLOSE_BUTTON_SHOW_NEVER
 	_bar.tab_changed.connect(_on_tab_changed)
 	_bar.tab_button_pressed.connect(func(index: int) -> void:
-		if index > 0 and index < _ids.size():
-			close_requested.emit(_ids[index]))
+		if index >= 0 and index < _ids.size():
+			_close(_ids[index]))
 	_bar.gui_input.connect(_on_bar_input)
 	row.add_child(_bar)
 	_attention_button = Button.new()
@@ -105,15 +107,9 @@ func _init() -> void:
 		_add_button.text = "+"
 	_add_button.custom_minimum_size = Vector2.ONE * AgentTheme.px(28)
 	_add_button.tooltip_text = I18n.t("Open another agent session alongside this one. Sessions don't step on each other: a file one is editing in its turn is off limits to the rest, and the game runs for one at a time.")
-	_new_menu = PopupMenu.new()
-	_new_menu.add_item(I18n.t("New session"), 0)
-	_new_menu.add_item(I18n.t("New session in a separate copy (git worktree)"), 1)
-	_new_menu.set_item_tooltip(1, I18n.t("The agent works in a copy of the project on a new branch, outside the project folder, without touching the open editor. When you close its tab you choose whether to apply its changes to the project."))
-	_new_menu.id_pressed.connect(func(id: int) -> void: new_session_requested.emit(id == 1))
-	_add_button.add_child(_new_menu)
 	_add_button.pressed.connect(func() -> void:
-		var rect := _add_button.get_global_rect()
-		_new_menu.popup(Rect2i(Vector2i(_add_button.get_screen_position() + Vector2(0, rect.size.y)), Vector2i.ZERO)))
+		if not reveal(_keep_id):
+			new_session_requested.emit(false))
 	row.add_child(_add_button)
 	_rename_popup = PopupPanel.new()
 	_rename_edit = LineEdit.new()
@@ -132,6 +128,8 @@ func _init() -> void:
 
 
 func add_session(id: String, dock: Control, model: SessionModel, label: String) -> void:
+	if _ids.is_empty():
+		_keep_id = id
 	_ids.append(id)
 	_docks[id] = dock
 	_models[id] = model
@@ -139,10 +137,8 @@ func add_session(id: String, dock: Control, model: SessionModel, label: String) 
 	_defaults[id] = label
 	_stack.add_child(dock)
 	_bar.add_tab(label)
-	_row.visible = _ids.size() > 1 and not bar_hidden
-	if _ids.size() > 1:
-		_bar.set_tab_button_icon(_ids.size() - 1, AgentTheme.icon(&"Close"))
-		_refresh_tab(_ids[0])  # con la segunda pestaña, la principal muestra que es fija
+	_row.visible = not bar_hidden
+	_refresh_close_buttons()
 	model.title_changed.connect(func(_title: String) -> void: _refresh_tab(id))
 	model.state_changed.connect(func(_state: SessionModel.SessionState) -> void: _refresh_tab(id))
 	model.permission_requested.connect(func(request: RefCounted) -> void:
@@ -167,7 +163,7 @@ func add_session(id: String, dock: Control, model: SessionModel, label: String) 
 
 func remove_session(id: String) -> void:
 	var index := _ids.find(id)
-	if index <= 0:
+	if index < 0:
 		return
 	var dock: Control = _docks[id]
 	_ids.remove_at(index)
@@ -179,9 +175,10 @@ func remove_session(id: String) -> void:
 	_toasted.erase(id)
 	_outside_notified.erase(id)
 	_unread.erase(id)
+	_closed.erase(id)
 	_bar.remove_tab(index)
-	_row.visible = _ids.size() > 1 and not bar_hidden
-	_refresh_tab(_ids[0])
+	_row.visible = not bar_hidden
+	_refresh_close_buttons()
 	EditorWindows.rescue_progress(dock)
 	_stack.remove_child(dock)
 	dock.queue_free()
@@ -206,8 +203,53 @@ func dock(id: String) -> Control:
 	return _docks.get(id)
 
 
+## Las abiertas, en orden (sin las cerradas que siguen vivas).
 func ids() -> PackedStringArray:
-	return _ids
+	return PackedStringArray(Array(_ids).filter(func(id: String) -> bool: return not _closed.has(id)))
+
+
+## Cierra la pestaña sin destruir su dock: se oculta hasta reveal(). Nunca la última abierta.
+func hide_session(id: String) -> void:
+	var index := _ids.find(id)
+	if index < 0 or _closed.has(id) or ids().size() <= 1:
+		return
+	_closed[id] = true
+	if _bar.current_tab == index:
+		select(ids()[0])
+	_bar.set_tab_hidden(index, true)
+	_refresh_close_buttons()
+	sessions_changed.emit()
+
+
+## La X de una pestaña: la primera se detiene y se oculta; las demás las cierra el plugin.
+func _close(id: String) -> void:
+	if id != _keep_id:
+		close_requested.emit(id)
+	elif ids().size() > 1 and _docks[id].stop_session():
+		hide_session(id)
+
+
+## Vuelve a mostrar una pestaña cerrada con hide_session(), al final y elegida, con una sesión nueva.
+## false si no estaba cerrada.
+func reveal(id: String) -> bool:
+	if not _closed.erase(id):
+		return false
+	var index := _ids.find(id)
+	_ids.remove_at(index)
+	_ids.append(id)
+	_bar.move_tab(index, _ids.size() - 1)
+	_bar.set_tab_hidden(_ids.size() - 1, false)
+	_refresh_close_buttons()
+	select(id)
+	_docks[id].start_session()
+	return true
+
+
+## La X en todas mientras quede más de una abierta; con una sola, ninguna.
+func _refresh_close_buttons() -> void:
+	var closable := ids().size() > 1
+	for i in _ids.size():
+		_bar.set_tab_button_icon(i, AgentTheme.icon(&"Close") if closable else null)
 
 
 func default_label(id: String) -> String:
@@ -259,11 +301,6 @@ func set_copy(id: String, tooltip: String) -> void:
 	_refresh_tab(id)
 
 
-## La pestaña de la sesión principal se muestra fija (pin y tooltip) cuando hay más de una.
-func is_pinned(id: String) -> bool:
-	return _ids.size() > 1 and _ids.find(id) == 0
-
-
 func is_copy(id: String) -> bool:
 	return _copies.has(id)
 
@@ -290,19 +327,15 @@ func _refresh_tab(id: String) -> void:
 	# trabajando, azul un turno terminado sin mirar (m21-03); va al lado del pin o de la copia.
 	var busy := model.is_busy()
 	var state_color := accent if waiting else (BUSY_COLOR if busy else (UNREAD_COLOR if _unread.has(id) else Color.TRANSPARENT))
-	# La principal (sin X, m7-44) lleva un pin con otra pestaña al lado (m12-50); nunca es una copia.
-	var pinned := is_pinned(id)
-	var base_icon := AgentTheme.icon(PIN_ICON) if pinned else (AgentTheme.icon(COPY_ICON) if _copies.has(id) else null)
+	var base_icon := AgentTheme.icon(COPY_ICON) if _copies.has(id) else null
 	var tab_icon := AgentTheme.dot_beside(state_color, base_icon) if state_color.a > 0.0 else base_icon
 	_bar.set_tab_icon(index, tab_icon)
 	if tab_icon:
 		_bar.set_tab_icon_max_width(index, tab_icon.get_width() if state_color.a > 0.0 else AgentTheme.px(16))
-	# Sin el ícono (fuera del editor), la copia conserva su «⎘»; el pin no tiene glifo: el tooltip alcanza.
+	# Sin el ícono (fuera del editor), la copia conserva su «⎘».
 	var copy_mark := "⎘ " if _copies.has(id) and base_icon == null else ""
 	_bar.set_tab_title(index, ("⚠ " if waiting else "") + copy_mark + str(_labels[id]))
 	var tooltip := label(id) + ("\n" + str(_copies[id]) if _copies.has(id) else "")
-	if pinned:
-		tooltip += "\n" + I18n.t("Main session: it can't be closed. Review marks and Remote Control use it. To start over: + → New session.")
 	_bar.set_tab_tooltip(index, tooltip + "\n" + I18n.t("Double-click to rename"))
 	_refresh_attention()
 	sessions_changed.emit()
@@ -315,7 +348,7 @@ func state_of(id: String) -> Dictionary:
 		return {}
 	var waiting := not model.pending_permissions.is_empty() or not model.pending_elicitations.is_empty()
 	return {"label": label(id), "waiting": waiting, "busy": model.is_busy(), "unread": _unread.has(id),
-		"closable": _ids.find(id) > 0, "model": model}
+		"closable": ids().size() > 1, "model": model}
 
 
 ## Las que esperan un permiso o una respuesta tuya.

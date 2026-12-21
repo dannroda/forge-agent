@@ -177,7 +177,6 @@ func _check_handoff(plugin: Object, dock: Control, shot_path: String) -> void:
 	# La pestaña nueva, vacía de nuevo: la vista vacía ofrece el traspaso más reciente.
 	plugin.call(&"_close_session_tab", ids[ids.size() - 1], false)
 	(tabs.find_child("NewSessionTabButton", true, false) as Button).pressed.emit()
-	(tabs.get(&"_new_menu") as PopupMenu).id_pressed.emit(0)
 	await _tree.process_frame
 	await _tree.process_frame
 	var empty_dock: Control = tabs.call(&"dock", tabs.call(&"active_id"))

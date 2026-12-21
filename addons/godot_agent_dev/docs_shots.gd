@@ -256,7 +256,6 @@ func _open_second_tab() -> String:
 	var tabs: Control = _plugin.get(&"_tabs")
 	var main_id: String = tabs.call(&"active_id")
 	(tabs.find_child("NewSessionTabButton", true, false) as Button).pressed.emit()
-	(tabs.get(&"_new_menu") as PopupMenu).id_pressed.emit(0)
 	await _frames(2)
 	var ids: PackedStringArray = tabs.call(&"ids")
 	if ids.size() != 2:
@@ -265,8 +264,8 @@ func _open_second_tab() -> String:
 	tabs.call(&"set_label", ids[1], "Game over" if _language == "en" else "Game over")
 	tabs.call(&"select", main_id)
 	await _frames(20)
-	if not bool(tabs.call(&"is_pinned", main_id)):
-		failures.append("la pestaña principal no lleva el pin")
+	if (tabs.get(&"_bar") as TabBar).get_tab_button_icon(0) == null:
+		failures.append("con dos pestañas, la principal no se puede cerrar")
 	return ids[1]
 
 

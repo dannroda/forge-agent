@@ -30,12 +30,6 @@ layout_mode = 2
 tooltip_text = "Session history"
 flat = true
 
-[node name="NewSessionButton" type="Button" parent="Header"]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "New session"
-flat = true
-
 [node name="SettingsButton" type="Button" parent="Header"]
 unique_name_in_owner = true
 layout_mode = 2

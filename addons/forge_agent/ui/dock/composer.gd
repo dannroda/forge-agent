@@ -255,15 +255,11 @@ func _ready() -> void:
 	_plan_button.visible = false
 	row.add_child(_plan_button)
 	_mode_button = OptionButton.new()
-	_mode_button.flat = true
 	_mode_button.fit_to_longest_item = false
-	_mode_button.add_theme_color_override(&"font_color", _accent)
-	_mode_button.add_theme_color_override(&"font_hover_color", _accent.lightened(0.2))
-	_mode_button.add_theme_color_override(&"font_pressed_color", _accent)
-	_mode_button.add_theme_color_override(&"font_focus_color", _accent)
+	for item: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		_mode_button.add_theme_color_override(item, _accent.lightened(0.2) if item == &"font_hover_color" else _accent)
 	_mode_button.visible = false
-	# Píldora (m12-18): que se lea como un control y no como un enlace.
-	_mode_button.flat = false
+	# Píldora (m12-18, no plana): que se lea como un control y no como un enlace. Fondo y borde por estado.
 	_mode_button.add_theme_stylebox_override(&"normal", AgentTheme.panel(Color(_accent, 0.12), Color(_accent, 0.45), 10, 4))
 	_mode_button.add_theme_stylebox_override(&"hover", AgentTheme.panel(Color(_accent, 0.2), Color(_accent, 0.6), 10, 4))
 	_mode_button.add_theme_stylebox_override(&"pressed", AgentTheme.panel(Color(_accent, 0.25), Color(_accent, 0.7), 10, 4))
@@ -549,10 +545,11 @@ func set_locked(text: String, tooltip: String = "") -> void:
 	_queue_fit()
 
 
-## Un indicador más en la fila de abajo, antes del medidor de contexto (la cuota del plan).
-func add_status_control(control: Control) -> void:
+## Un control más en la fila de abajo: antes del medidor de contexto (la cuota del plan) o, con
+## `by_model`, a la izquierda del modelo (el selector de agente: agente, modelo y esfuerzo juntos).
+func add_status_control(control: Control, by_model := false) -> void:
 	_meter.get_parent().add_child(control)
-	_meter.get_parent().move_child(control, _meter.get_index())
+	_meter.get_parent().move_child(control, (_model_button if by_model else _meter).get_index())
 	control.visibility_changed.connect(_queue_fit)
 	_queue_fit()
 

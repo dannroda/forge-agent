@@ -230,7 +230,7 @@ Con Claude Code, lanzar un subagente (su tool **Agent**) pasa por el grupo **Sub
 
 - **Subagentes a la vez**, en la matriz de **Ajustes → Permisos**, limita cuántos corren al mismo tiempo en cada modo (0 = sin límite). Uno más se rechaza con un aviso en el chat, y al agente se le dice por qué.
 - La tarjeta de un subagente en el chat muestra su prompt, las tools que corre y lo que va escribiendo, y al final su informe. Uno que corre en segundo plano sigue en curso hasta que termina, aunque ya haya terminado el tool call que lo lanzó.
-- Mientras el agente trabaja, el chip del agente en el header cuenta los subagentes en curso; su tooltip los lista.
+- Mientras el agente trabaja, el selector de agente abajo del cuadro de texto cuenta los subagentes en curso; su tooltip los lista.
 
 ### Mensajes entre sesiones
 

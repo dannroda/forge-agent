@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Changed
+
+- **Tabs and the agent selector**: the tab row is always shown, also with one session, and its **+** opens a new tab right away (there were two **+**, and the one in the header opened a menu). Any tab closes while another one is open, the first one too: it no longer has a pin. What the old **+** menu had (a new session in this tab, a tab in a separate copy, a summary handoff, a tab from a GitHub issue) is under **⋯ → New**. The agent and account selector moved next to the model and effort, under the text box: next to the session title, it looked like a tab.
+
 ## [0.8.6] - 2026-12-21
 
 ### Fixed

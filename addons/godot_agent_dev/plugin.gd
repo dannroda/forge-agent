@@ -1257,7 +1257,8 @@ func _run_ui_test(scenario: String, shot_path: String) -> void:
 		await get_tree().process_frame
 	var conversation: Control = dock.get(&"_conversation")
 	var grown := input.size.y
-	if grown <= rest_height * 1.5 or grown > dock.size.y * 0.41 or conversation.get_global_rect().end.y > text_box.get_global_rect().position.y + 1:
+	# El 40 % es del panel entero, con la fila de pestañas: la misma referencia que usa el composer.
+	if grown <= rest_height * 1.5 or grown > float(text_box.call(&"_reference_height")) * 0.41 or conversation.get_global_rect().end.y > text_box.get_global_rect().position.y + 1:
 		text_box.call(&"set_manual_height", saved_height)
 		_finish(1, "el composer no creció bien: %.0f → %.0f (dock %.0f), chat hasta %.0f, composer desde %.0f" % [rest_height, grown, dock.size.y, conversation.get_global_rect().end.y, text_box.get_global_rect().position.y])
 		return
