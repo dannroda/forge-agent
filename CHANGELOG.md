@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-21
+
 ### Fixed
 
 - **Retry after a failed turn started a new session**: the **Retry** of «The turn ended with an error» (for example, after a plan limit) now sends the same message again in the same session. It used to open a new session, and the conversation was lost from the tab.
