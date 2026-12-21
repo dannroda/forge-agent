@@ -2407,12 +2407,12 @@ func _confirm_on_machine(data: Dictionary) -> void:
 
 func _on_action_requested(action: String, payload: Variant) -> void:
 	match action:
-		SessionController.ACTION_RETRY:
-			if retry_interceptor.is_valid() and retry_interceptor.call():
-				return
-			start_session()
-		SessionController.ACTION_RESTART_AGENT:
-			# Reabre la misma sesión con un proceso nuevo (start detiene el anterior).
+		SessionController.ACTION_RETRY:  # el de un turno con error trae su mensaje: va de nuevo en esta sesión
+			if payload is Dictionary and payload.has("text"):
+				_controller.send_prompt(str(payload.text), payload.blocks)
+			elif not (retry_interceptor.is_valid() and retry_interceptor.call()):
+				start_session()
+		SessionController.ACTION_RESTART_AGENT:  # la misma sesión con un proceso nuevo (start detiene el anterior)
 			var id := _model.session_id
 			if id.is_empty() or _model.is_busy() or not await open_history_session(id):
 				start_session()

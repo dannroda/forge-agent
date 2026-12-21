@@ -1343,6 +1343,8 @@ func _run_ui_test(scenario: String, shot_path: String) -> void:
 			return
 		if not await _check_ring_tooltip(dock, shot_path):
 			return
+		if not await _check_turn_retry(dock, model):
+			return
 	if scenario == "ui_markdown" and not await _check_markdown_and_viewer(dock, shot_path):
 		return
 	if scenario == "ui_harness_prompt" and not await _check_harness_prompts(dock, model, controller, shot_path):
@@ -1490,6 +1492,30 @@ func _check_machine_chips(dock: Control, shot_path: String) -> bool:
 func _save_dock_shot(dock: Control, path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.get_region(Rect2i((dock.get_parent() as Control).get_global_rect())).save_png(path)
+
+
+## «Reintentar» del turno que terminó con el límite: reenvía el mensaje en la misma sesión, con su
+## conversación; antes abría una sesión nueva y la conversación se perdía.
+func _check_turn_retry(dock: Control, model: Object) -> bool:
+	var retry: Dictionary = {}
+	for entry: Variant in model.call(&"entries"):
+		for action: Variant in entry.get(&"actions"):
+			if action is Dictionary and action.get("id") == "retry" and action.get("data") is Dictionary and action.data.has("text"):
+				retry = action
+	if retry.is_empty():
+		_finish(1, "reintentar: el aviso del turno con error no trae el mensaje para reenviar")
+		return false
+	var session := str(model.get(&"session_id"))
+	var before: int = (model.call(&"entries") as Array).size()
+	var users := func() -> int: return (model.call(&"entries") as Array).filter(func(entry: Variant) -> bool: return entry.get(&"kind") == 0).size()
+	var users_before: int = users.call()
+	dock.call(&"_on_action_requested", "retry", retry.data)
+	await get_tree().create_timer(1.5).timeout
+	print("[ui-test] reintentar: sesión %s → %s, entradas %d → %d, mensajes %d → %d" % [session, model.get(&"session_id"), before, (model.call(&"entries") as Array).size(), users_before, users.call()])
+	if str(model.get(&"session_id")) != session or (model.call(&"entries") as Array).size() < before or users.call() != users_before + 1:
+		_finish(1, "reintentar: abrió otra sesión o no reenvió el mensaje en esta")
+		return false
+	return true
 
 
 ## m17-14: el tooltip del anillo de cuota sigue abierto con el mouse encima, aunque el dock lo

@@ -779,7 +779,7 @@ func send_prompt(text: String, extra_blocks: Array = [], collect_findings: bool 
 				model.add_notice(I18n.t("Sign in to %s to continue: your message is sent again afterwards.") % _agent_name(), ChatEntry.NoticeLevel.INFO, login_actions)
 			else:
 				agent_log.add(AgentLog.CH_ACP, "The turn ended with an error: %s" % result.error_message())
-				model.add_notice(I18n.t("The turn ended with an error: %s") % result.error_message(), ChatEntry.NoticeLevel.ERROR, _error_actions())
+				model.add_notice(I18n.t("The turn ended with an error: %s") % result.error_message(), ChatEntry.NoticeLevel.ERROR, _error_actions({"text": text, "blocks": extra_blocks}))
 			model.finish_turn("error")
 		_record_turn_end("error")
 		return "error"
@@ -2840,9 +2840,9 @@ static func is_registry_binary(command: String) -> bool:
 	return command.replace("\\", "/").contains("/godot_agent/agents/")
 
 
-## «Abrir el log abajo» lleva el `seq` de la última línea del log (la del error): el panel salta ahí (m12-36).
-func _error_actions() -> Array[Dictionary]:
-	return [{"id": ACTION_RETRY, "label": I18n.t("Retry")}, {"id": ACTION_SHOW_LOG, "label": I18n.t("Open the log below"), "data": agent_log.last_seq()}]
+## «Reintentar» (con `retry_turn` {text, blocks}: reenvía en esta sesión el turno que falló) y «Abrir el log abajo» (m12-36).
+func _error_actions(retry_turn: Dictionary = {}) -> Array[Dictionary]:
+	return [{"id": ACTION_RETRY, "label": I18n.t("Retry"), "data": retry_turn}, {"id": ACTION_SHOW_LOG, "label": I18n.t("Open the log below"), "data": agent_log.last_seq()}]
 
 
 func _auth_hint() -> String:
