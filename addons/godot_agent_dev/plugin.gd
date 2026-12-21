@@ -1467,6 +1467,10 @@ func _check_machine_chips(dock: Control, shot_path: String) -> bool:
 		EditorInterface.stop_playing_scene()
 		_finish(1, "el chip del juego no dice el estado con su antigüedad o no lleva el tooltip del encabezado: «%s»" % label.text)
 		return false
+	# La fila del composer puede estar acomodándose (FIT_SETTLE_MS): se mide cuando se queda quieta.
+	deadline = Time.get_ticks_msec() + 3000
+	while not LayoutCheck.dock_fits(dock).is_empty() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
 	for failure: String in LayoutCheck.dock_fits(dock):
 		EditorInterface.stop_playing_scene()
 		_finish(1, "con el chip del juego: " + failure)
@@ -2001,10 +2005,10 @@ func _run_i18n_test() -> void:
 			_untranslated(dialog, catalog, "Settings", failures, seen)
 		dialog.hide()
 	EditorInterface.set_main_screen_editor("2D")
-	# Los textos a la vista que sí están en español: si son pocos, el idioma no se aplicó. El botón
-	# de arrancar dice «Nueva sesión» cuando hay sesiones recientes en el historial (m17-07).
-	var spanish := seen.keys().filter(func(text: String) -> bool: return text in ["Iniciar sesión", "Nueva sesión", "Construir", "Presupuestos", "Permisos"])
-	if spanish.size() < 4:
+	# Los textos que están siempre (el modo y dos páginas de Settings), en español: si falta uno, el
+	# idioma no se aplicó. El botón de arrancar no cuenta: sin agentes instalados no aparece.
+	var spanish := seen.keys().filter(func(text: String) -> bool: return text in ["Construir", "Presupuestos", "Permisos"])
+	if spanish.size() < 3:
 		failures.append("faltan textos en español esperados (vistos: %s)" % [spanish])
 	if failures.is_empty():
 		_finish(0, "i18n-test: %d textos revisados en español" % seen.size())

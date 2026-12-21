@@ -105,7 +105,8 @@ func _check(dock: Control, controller: Object, shot_path: String) -> void:
 	_expect(_model.harness_mode == SessionModel.HarnessMode.BUILD, "vuelve a Construir")
 	await _tree.process_frame
 	var box: Control = view.find_child("CriteriaResults", true, false)
-	_expect(box != null and box.is_visible_in_tree() and (box.get_child(0) as Label).text.begins_with("✓"), "la tarjeta los muestra")
+	# Sin mirar si está en pantalla: la conversación oculta las tarjetas que quedan fuera de la vista.
+	_expect(box != null and box.visible and (box.get_child(0) as Label).text.begins_with("✓"), "la tarjeta los muestra")
 	var plan_file := _plan_file()
 	_expect(not plan_file.is_empty() and FileAccess.get_file_as_string(plan_file).contains("## Verification"), "el plan guardado tiene la verificación")
 	if not shot_path.is_empty():
