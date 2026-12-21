@@ -4,11 +4,17 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-19
-
 ### Added
 
 - **Effort selector**: next to the model selector, the composer now lets you pick the model's effort for the session (Low to Max), when the agent offers it (Claude Code does). It follows the model: levels change with it, and models without effort hide it.
+
+### Fixed
+
+- **Editor crash while agents write files**: when an agent's write arrived while the editor was rescanning the project (the progress bar of a script class update), refreshing that file crashed the editor. File refreshes now wait until the editor is outside that step.
+
+## [0.8.0] - 2026-12-19
+
+### Added
 
 - **Code execution** (**Settings → Advanced**, off by default): the agent writes short snippets that call the godot tools and gets back only their result, instead of one tool call per step with every result in its context. Each tool still asks for its own permission.
 
@@ -29,8 +35,6 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 - **Long conversation culling**: `ConversationView` hides entries far above the viewport behind a height spacer so switching tabs and laying out long sessions stays responsive.
 
 ### Fixed
-
-- **Editor crash while agents write files**: when an agent's write arrived while the editor was rescanning the project (the progress bar of a script class update), refreshing that file crashed the editor. File refreshes now wait until the editor is outside that step.
 
 - **MCP `godot` name collision handling**: detects when an agent already defines a global/project `godot` MCP server, warns on session open/resume, and auto-rejects renamed `godot_<hash>` duplicate servers to preserve session coordination.
 
