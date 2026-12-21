@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Added
+
+- **Reopen the agent tabs after a crash**: the open agent tabs (session, name and mode) are now saved while the editor runs. If the editor closed unexpectedly, the next time it opens it asks whether to reopen them with their sessions. Until now they only came back after a planned restart or under the supervisor.
+
 ## [0.8.1] - 2026-12-21
 
 ### Added

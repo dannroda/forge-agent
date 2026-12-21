@@ -58,6 +58,7 @@ const OUTPUT_MENTION_CHARS := 4000
 const TurnReport := preload("session/turn_report.gd")
 const WorktreeSession := preload("session/worktree_session.gd")
 const RestartResume := preload("session/restart_resume.gd")
+const OpenTabs := preload("session/open_tabs.gd")
 const GithubReviews := preload("core/github_reviews.gd")
 const InlineEditMenu := preload("editor/inline_edit_menu.gd")
 const AskAgentMenu := preload("editor/ask_agent_menu.gd")
@@ -1678,8 +1679,10 @@ func _report_supervisor_events(dock: Control) -> void:
 			{"id": ACTION_SUPERVISE, "label": I18n.t("Restart under the supervisor")},
 			{"id": ACTION_COPY_SUPERVISOR_COMMAND, "label": I18n.t("Copy the command")},
 		])
-	if events.is_empty() and resume.is_empty():
-		_continue_last_session(dock)
+	var open_tabs := OpenTabs.new(SupervisorClient.state_dir(), restart_tabs.bind(""))
+	add_child(open_tabs)
+	if events.is_empty() and resume.is_empty():  # tras un cierre inesperado pregunta si reabrir las pestañas
+		open_tabs.offer(_reopen_tabs, _continue_last_session.bind(dock))
 		return
 	var messages: PackedStringArray = []
 	# El motivo va en el aviso cuando lo dio el agente; el usuario ya sabe por qué reinició.
@@ -1693,9 +1696,9 @@ func _report_supervisor_events(dock: Control) -> void:
 		# Con las pestañas guardadas, el reinicio lo cuenta RestartResume.agent_message (con el motivo).
 		if not (restart and not resume.is_empty()):
 			messages.append(SupervisorClient.agent_message(event))
-		notices.append([_supervisor_notice(event, agent_reason), ChatEntry.NoticeLevel.INFO if restart else ChatEntry.NoticeLevel.WARNING])
+		notices.append([RestartResume.supervisor_notice(event, agent_reason, _default_supervise()), ChatEntry.NoticeLevel.INFO if restart else ChatEntry.NoticeLevel.WARNING])
 	if not resume.is_empty() and not restart_noticed:
-		notices.append([_supervisor_notice({"kind": SupervisorClient.State.EVENT_RESTART}, agent_reason), ChatEntry.NoticeLevel.INFO])
+		notices.append([RestartResume.supervisor_notice({"kind": SupervisorClient.State.EVENT_RESTART}, agent_reason, _default_supervise()), ChatEntry.NoticeLevel.INFO])
 	if is_instance_valid(dock):
 		if not (resume.get("tabs", []) as Array).is_empty():
 			await _reopen_tabs(resume, messages)
@@ -1810,29 +1813,6 @@ func _report_pending_install() -> void:
 		{"id": ACTION_PENDING_INSTALL_RESTART, "label": I18n.t("Restart"), "primary": true},
 		{"id": ACTION_PENDING_INSTALL_DISCARD, "label": I18n.t("Discard")},
 	])
-
-
-func _supervisor_notice(event: Dictionary, reason: String = "") -> String:
-	var restored := ", ".join(PackedStringArray(event.get("restored", [])))
-	var disabled := ", ".join(PackedStringArray(event.get("disabled", [])))
-	match str(event.get("kind", "")):
-		SupervisorClient.State.EVENT_RESTART:
-			# Con el motivo de restart_editor (m12-54); sin él, el de un reinicio por la GDExtension.
-			if not reason.is_empty():
-				return I18n.t("The editor restarted: %s.") % reason.trim_suffix(".")
-			if _default_supervise():
-				return I18n.t("The editor restarted and loaded the current builds.")
-			return I18n.t("The editor restarted.")
-		SupervisorClient.State.EVENT_CRASH:
-			return I18n.t("The editor crashed and the supervisor reopened it.")
-		SupervisorClient.State.EVENT_GAVE_UP:
-			return I18n.t("The editor crashed several times in a row and the supervisor stopped reopening it.")
-	var text := I18n.t("The editor crashed while starting and the supervisor reopened it.")
-	if not restored.is_empty():
-		text += " " + I18n.t("Restored the last good build of: %s.") % restored
-	if not disabled.is_empty():
-		text += " " + I18n.t("Disabled (renamed to .disabled): %s.") % disabled
-	return text
 
 
 ## Reemplaza el reinicio de verdad en las verificaciones del editor (pending_check, restart_check):

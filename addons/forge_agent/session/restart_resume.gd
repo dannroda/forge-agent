@@ -6,6 +6,9 @@ extends RefCounted
 ## proyecto (.godot/agent_supervisor/), aparte de sus eventos: un reinicio sin supervisor también
 ## retoma, y bajo el supervisor los eventos los escribe él.
 
+const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
+const SupervisorClient := preload("res://addons/anvil_mcp/common/supervisor/supervisor_client.gd")
+
 const FILE := "resume_tabs.json"
 ## Un archivo más viejo que esto es de un reinicio que no pasó (el editor se cerró de otra forma):
 ## abrir el editor días después no reabre pestañas viejas.
@@ -78,3 +81,28 @@ static func agent_message(reason: String, extra: PackedStringArray = []) -> Stri
 	var lines: PackedStringArray = ["The editor restarted (%s). Continue." % reason if not reason.is_empty() else "The editor restarted. Continue."]
 	lines.append_array(extra)
 	return "\n\n".join(lines)
+
+
+## El aviso de lo que pasó con el editor (un evento del supervisor). `reason`: el motivo de
+## restart_editor; `builds_project`: el proyecto compila una GDExtension (el reinicio la recarga).
+static func supervisor_notice(event: Dictionary, reason: String, builds_project: bool) -> String:
+	var restored := ", ".join(PackedStringArray(event.get("restored", [])))
+	var disabled := ", ".join(PackedStringArray(event.get("disabled", [])))
+	match str(event.get("kind", "")):
+		SupervisorClient.State.EVENT_RESTART:
+			# Con el motivo de restart_editor (m12-54); sin él, el de un reinicio por la GDExtension.
+			if not reason.is_empty():
+				return I18n.t("The editor restarted: %s.") % reason.trim_suffix(".")
+			if builds_project:
+				return I18n.t("The editor restarted and loaded the current builds.")
+			return I18n.t("The editor restarted.")
+		SupervisorClient.State.EVENT_CRASH:
+			return I18n.t("The editor crashed and the supervisor reopened it.")
+		SupervisorClient.State.EVENT_GAVE_UP:
+			return I18n.t("The editor crashed several times in a row and the supervisor stopped reopening it.")
+	var text := I18n.t("The editor crashed while starting and the supervisor reopened it.")
+	if not restored.is_empty():
+		text += " " + I18n.t("Restored the last good build of: %s.") % restored
+	if not disabled.is_empty():
+		text += " " + I18n.t("Disabled (renamed to .disabled): %s.") % disabled
+	return text
