@@ -37,6 +37,36 @@ var _project_mtime: int = 0
 ## project.godot tal como se vio la última vez: para saber qué settings se borraron.
 var _project_snapshot: ConfigFile
 var _poll_timer: Timer
+## Rutas que esperan update_file/scan (res_path -> true): se aplican en _process, fuera de un frame
+## anidado. Un EditorProgress del scan (_update_script_classes) corre Main::iteration y los handlers
+## de process_frame (la respuesta del agente) llegaban a update_file con el árbol a medio armar: crash.
+var _pending_fs: Dictionary = {}
+## process_frame que todavía no pasaron por _process: más de uno es un frame anidado (como Anvil, m13-43).
+var _open_frames: int = 0
+
+
+func _init() -> void:
+	# Después de los nodos del editor: el EditorFileSystem que abre un EditorProgress ya sumó su frame.
+	process_priority = 1000
+
+
+func _enter_tree() -> void:
+	get_tree().process_frame.connect(_on_process_frame)
+
+
+func _exit_tree() -> void:
+	get_tree().process_frame.disconnect(_on_process_frame)
+
+
+func _on_process_frame() -> void:
+	_open_frames += 1
+
+
+func _process(_delta: float) -> void:
+	var nested := _open_frames > 1
+	_open_frames = _open_frames - 1 if nested else 0
+	if not nested and not _pending_fs.is_empty():
+		_flush_filesystem()
 
 
 func setup(log_sink: AgentLog) -> void:
@@ -330,11 +360,25 @@ static func replace_buffer(code_edit: CodeEdit, new_text: String) -> void:
 # --- internos ------------------------------------------------------------------------------------
 
 func _update_filesystem(res_path: String) -> void:
+	_pending_fs[res_path] = true
+
+
+func _flush_filesystem() -> void:
+	var paths := _pending_fs.keys()
+	_pending_fs.clear()
 	var fs := EditorInterface.get_resource_filesystem()
-	if fs.get_file_type(res_path).is_empty():
-		fs.scan()
+	var known := PackedStringArray()
+	var unknown := false
+	for res_path: String in paths:
+		if fs.get_file_type(res_path).is_empty():
+			unknown = true
+		else:
+			known.append(res_path)
+	if unknown:
+		fs.scan()  # el scan ve también los conocidos
 	else:
-		fs.update_file(res_path)
+		for res_path: String in known:
+			fs.update_file(res_path)
 
 
 ## Alinea el recurso Script con el texto del disco: ResourceSaver deja la fecha de modificación

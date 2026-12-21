@@ -40,3 +40,18 @@ func test_caret_moves_with_changes_above() -> void:
 	assert_eq(code_edit.get_caret_line(), 8, "el cursor baja 2 líneas")
 	assert_eq(code_edit.get_caret_column(), 2, "misma columna")
 	code_edit.free()
+
+
+## Un frame anidado (EditorProgress del scan) no toca EditorFileSystem: las rutas esperan al frame
+## de afuera, juntas y sin repetir. Tocarlo ahí crasheaba el editor en _update_script_documentation.
+func test_filesystem_update_waits_out_nested_frames() -> void:
+	var sync := EditorSync.new()
+	sync.call(&"_update_filesystem", "res://a.gd")
+	sync.call(&"_update_filesystem", "res://a.gd")
+	sync.call(&"_update_filesystem", "res://b.tscn")
+	assert_eq(sync.get(&"_pending_fs").keys(), ["res://a.gd", "res://b.tscn"], "encoladas sin repetir")
+	sync.set(&"_open_frames", 2)
+	sync.call(&"_process", 0.0)
+	assert_eq(sync.get(&"_pending_fs").size(), 2, "en el frame anidado no se aplican")
+	assert_eq(sync.get(&"_open_frames"), 1, "y se descuenta el frame anidado")
+	sync.free()

@@ -30,6 +30,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ### Fixed
 
+- **Editor crash while agents write files**: when an agent's write arrived while the editor was rescanning the project (the progress bar of a script class update), refreshing that file crashed the editor. File refreshes now wait until the editor is outside that step.
+
 - **MCP `godot` name collision handling**: detects when an agent already defines a global/project `godot` MCP server, warns on session open/resume, and auto-rejects renamed `godot_<hash>` duplicate servers to preserve session coordination.
 
 - **Nested `EditorProgress` frames in MCP server**: defers MCP dispatch while inside a nested `Main::iteration` frame so tools do not re-enter an in-progress `EditorFileSystem` scan.
