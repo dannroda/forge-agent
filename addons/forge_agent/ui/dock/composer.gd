@@ -551,14 +551,14 @@ func set_locked(text: String, tooltip: String = "") -> void:
 	_queue_fit()
 
 
-## Un control más en la fila de abajo: antes del medidor de contexto (la cuota del plan) o, con
-## `by_model`, a la izquierda del modelo (el selector de agente: agente, modelo y esfuerzo juntos).
+## Un control más en la fila de abajo: antes del medidor (la cuota) o, con `by_model`, a la izquierda del modelo (el agente).
 func add_status_control(control: Control, by_model := false) -> void:
 	if by_model:
 		_agent_button = control as Button
+	else:  # al agente lo esconde el ajuste de la fila: avisarle de vuelta lo repetía sin fin
+		control.visibility_changed.connect(_queue_fit)
 	_meter.get_parent().add_child(control)
 	_meter.get_parent().move_child(control, (_model_button if by_model else _meter).get_index())
-	control.visibility_changed.connect(_queue_fit)
 	_queue_fit()
 
 
