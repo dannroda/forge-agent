@@ -7,10 +7,12 @@ extends RefCounted
 
 const AgentProcess := preload("res://addons/anvil_mcp/common/transport/agent_process.gd")
 const CommandResolver := preload("res://addons/anvil_mcp/common/transport/command_resolver.gd")
+const AddonUpdater := preload("res://addons/anvil_mcp/common/core/addon_updater.gd")
 
 ## Lo que puede tardar un comando antes de cortarlo (un install clona un repo).
 const DEFAULT_TIMEOUT_MS := 180000
 const AUTH_TIMEOUT_MS := 20000
+const VERSION_TIMEOUT_MS := 5000
 
 ## Ruta del ejecutable ("" si no se encontró).
 var path: String = ""
@@ -57,6 +59,36 @@ static func find() -> String:
 				best = candidate
 				best_time = modified
 	return best
+
+
+## La versión del Claude Code que trae el adaptador ACP bajado por npx (la más nueva de la cache), o "".
+static func bundled_version() -> String:
+	var npx := _npx_cache_dir()
+	if npx.is_empty() or not DirAccess.dir_exists_absolute(npx):
+		return ""
+	var best := ""
+	for entry: String in DirAccess.get_directories_at(npx):
+		var modules := npx.path_join(entry).path_join("node_modules")
+		var adapter := modules.path_join("@agentclientprotocol/claude-agent-acp")
+		if not DirAccess.dir_exists_absolute(adapter):
+			continue
+		for root: String in [adapter.path_join("node_modules"), modules]:
+			var manifest := root.path_join("@anthropic-ai/claude-agent-sdk/package.json")
+			if not FileAccess.file_exists(manifest):
+				continue
+			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest))
+			var found := str((data as Dictionary).get("claudeCodeVersion", "")) if data is Dictionary else ""
+			if not found.is_empty() and (best.is_empty() or AddonUpdater.compare_versions(found, best) > 0):
+				best = found
+			break  # el anidado es el que usa el adaptador
+	return best
+
+
+## La versión de este `claude` («2.1.354 (Claude Code)» -> "2.1.354"), o "" si no contestó.
+func version() -> String:
+	var result := await run(["--version"], VERSION_TIMEOUT_MS)
+	var text := str(result.stdout).strip_edges().get_slice(" ", 0)
+	return text if result.code == 0 and text.get_slice(".", 0).is_valid_int() else ""
 
 
 ## `{code, stdout, stderr, timed_out}`. Espera frames hasta que el proceso termine.

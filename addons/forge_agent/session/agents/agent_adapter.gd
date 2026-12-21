@@ -50,6 +50,11 @@ func reads_account_from_cli() -> bool:
 	return false
 
 
+## Variables que se suman al entorno del agente al lanzarlo. `env`: el del perfil. Puede esperar.
+func launch_env(_command: String, _env: Dictionary) -> Dictionary:
+	return {}
+
+
 ## `_meta` de session/new y session/load ({} = ninguno).
 func session_meta(_disabled_skills: PackedStringArray) -> Dictionary:
 	return {}

@@ -453,21 +453,22 @@ func start(agent_profile: AgentProfile, resume: Dictionary = {}) -> bool:
 	model.failure_message = ""
 	_note_failure("none")
 	_stderr_tail.clear()
-	for secret: String in AgentProfile.secret_env_values(agent_profile.resolved_env()):
-		agent_log.add_secret(secret)  # el agente puede repetirlos (m13-25)
-	# La API key exportada en el shell le llega al agente aunque el perfil no la nombre (hereda el
+	var own_env := agent_profile.resolved_env()
+	# El agente puede repetir los secretos (m13-25). La API key exportada en el shell le llega al agente aunque el perfil no la nombre (hereda el
 	# entorno del editor, como avisa _warn_api_key): también cuenta como secreto.
-	for secret: String in AgentProfile.inherited_secret_values(PackedStringArray([adapter.api_key_variable()])):
+	for secret: String in AgentProfile.secret_env_values(own_env) + AgentProfile.inherited_secret_values(PackedStringArray([adapter.api_key_variable()])):
 		agent_log.add_secret(secret)
 	model.set_state(SessionModel.SessionState.STARTING)
-	agent_log.add(AgentLog.CH_PROC, "Launching %s: %s" % [agent_profile.display_name, agent_profile.command_line()])
+	var extra_env: Dictionary = await adapter.launch_env(agent_profile.command, own_env)
+	if generation != _connect_generation:
+		return false
+	agent_log.add(AgentLog.CH_PROC, "Launching %s: %s %s" % [agent_profile.display_name, agent_profile.command_line(), extra_env if extra_env else ""])
 
 	_process = AgentProcess.new()
 	_process.line_received.connect(client.receive_line)
 	_process.stderr_received.connect(_on_stderr)
 	_process.exited.connect(_on_process_exited.bind(_process))
-	var base_path := CommandResolver.child_path_for(CommandResolver.resolve(agent_profile.command))
-	var env := EditorBinary.child_env(agent_profile.resolved_env(), base_path)
+	var env := EditorBinary.child_env(own_env.merged(extra_env), CommandResolver.child_path_for(CommandResolver.resolve(agent_profile.command)))
 	if not _process.start(agent_profile.command, agent_profile.args, env):
 		var error := _process.last_error()
 		_process = null
@@ -483,9 +484,8 @@ func start(agent_profile: AgentProfile, resume: Dictionary = {}) -> bool:
 		"clientInfo": {"name": CLIENT_NAME, "title": CLIENT_TITLE, "version": AddonVersion.agent_version()},
 		"clientCapabilities": client_capabilities(),
 	})
-	if generation != _connect_generation:
-		return false
-	if model.has_failed():  # el agente se cayó esperando la respuesta: la tarjeta ya la puso _fail_agent (m13-26)
+	# Falló: el agente se cayó esperando la respuesta y la tarjeta ya la puso _fail_agent (m13-26).
+	if generation != _connect_generation or model.has_failed():
 		return false
 	if not init.ok or not init.result is Dictionary:
 		_note_failure("no_initialize", init.error)

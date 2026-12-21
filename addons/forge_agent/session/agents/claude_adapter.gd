@@ -12,6 +12,10 @@ const ProjectMemory := preload("../../core/project_memory.gd")
 const OutsideInput := preload("../outside_input.gd")
 const ClaudeCli := preload("../../extensions/claude_cli.gd")
 const QuotaMonitor := preload("../../core/quota_monitor.gd")
+const AddonUpdater := preload("res://addons/anvil_mcp/common/core/addon_updater.gd")
+
+## Con qué Claude Code corre el adaptador ACP, en vez del que trae.
+const CLI_VARIABLE := "CLAUDE_CODE_EXECUTABLE"
 
 
 func _init() -> void:
@@ -42,6 +46,24 @@ func read_quota(text: String, quota: RefCounted, _model: RefCounted, _model_name
 
 func reads_account_from_cli() -> bool:
 	return true
+
+
+## El adaptador trae su propio Claude Code, que se atrasa: con un `claude` instalado más nuevo, usa ese
+## (los modelos recién salidos aparecen sin esperar otra versión del adaptador). Si el perfil o el
+## entorno del editor ya dicen cuál, no se toca.
+## shortcut: solo con npx, que es donde se sabe qué versión trae; sumar el adaptador instalado a mano
+## si alguien lo pide. Un claude.cmd de Windows tampoco: el adaptador puede no poder lanzarlo.
+func launch_env(command: String, env: Dictionary) -> Dictionary:
+	if env.has(CLI_VARIABLE) or OS.has_environment(CLI_VARIABLE) or command.get_file().get_basename() != "npx":
+		return {}
+	var bundled := ClaudeCli.bundled_version()
+	var cli := ClaudeCli.new("", env)
+	if bundled.is_empty() or not cli.is_available() or cli.path.get_extension().to_lower() in ["cmd", "bat", "ps1"]:
+		return {}
+	var installed := await cli.version()
+	if installed.is_empty() or AddonUpdater.compare_versions(installed, bundled) <= 0:
+		return {}
+	return {CLI_VARIABLE: cli.path}
 
 
 ## Las skills apagadas en el proyecto (m7-36) y que pida permiso para cada subagente, así el modo

@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Changed
+
+- **Claude Code uses your installed `claude` when it is newer**: the ACP adapter brings its own Claude Code, which can lag behind, so a new model showed up in the terminal and not in the dock. When a session starts, the harness compares both versions and runs the newest one. Set `CLAUDE_CODE_EXECUTABLE` in the agent's environment to choose one yourself.
+
 ## [0.8.8] - 2026-12-21
 
 ### Fixed

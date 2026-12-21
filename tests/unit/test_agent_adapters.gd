@@ -101,3 +101,49 @@ func test_read_only_rejection_names_the_agents_file_tools() -> void:
 	assert_true(controller.permissions._read_only_reason().contains("(Read, Glob, Grep"), "por defecto, las de Claude Code")
 	controller.adapter = AgentAdapters.for_profile("agy", PackedStringArray(["acp"]), "antigravity")
 	assert_true(controller.permissions._read_only_reason().contains("(view_file, list_dir, find_by_name, grep_search"), "con agy, las suyas: " + controller.permissions._read_only_reason())
+
+
+## El adaptador de Claude Code usa el `claude` instalado si es más nuevo que el que trae.
+func test_claude_uses_the_newest_cli() -> void:
+	if OS.get_name() == "Windows":
+		return
+	var root := OS.get_cache_dir().path_join("forge_cli_test_%d" % OS.get_process_id())
+	var modules := root.path_join("_npx/abc/node_modules")
+	var sdk := modules.path_join("@anthropic-ai/claude-agent-sdk")
+	var other := root.path_join("_npx/otro/node_modules/@anthropic-ai/claude-agent-sdk")
+	for dir: String in [root.path_join("bin"), sdk, other, modules.path_join("@agentclientprotocol/claude-agent-acp")]:
+		DirAccess.make_dir_recursive_absolute(dir)
+	_write(sdk.path_join("package.json"), '{"claudeCodeVersion": "2.1.99"}')
+	_write(other.path_join("package.json"), '{"claudeCodeVersion": "9.0.0"}')
+	var cli := root.path_join("bin/claude")
+	var saved := {}
+	for key: String in ["PATH", "npm_config_cache", "CLAUDE_CODE_EXECUTABLE"]:
+		saved[key] = OS.get_environment(key) if OS.has_environment(key) else null
+	OS.set_environment("PATH", root.path_join("bin") + ":" + OS.get_environment("PATH"))
+	OS.set_environment("npm_config_cache", root)
+	OS.unset_environment("CLAUDE_CODE_EXECUTABLE")
+	var claude := AgentAdapters.for_profile("npx", PackedStringArray(["-y", "@agentclientprotocol/claude-agent-acp"]))
+
+	_write(cli, "#!/bin/sh\necho '2.1.100 (Claude Code)'\n", true)
+	assert_eq(await claude.launch_env("npx", {}), {"CLAUDE_CODE_EXECUTABLE": cli}, "2.1.100 > 2.1.99: el instalado (y no cuenta un SDK sin el adaptador)")
+	assert_eq(await claude.launch_env("npx", {"CLAUDE_CODE_EXECUTABLE": "/x"}), {}, "el del perfil gana")
+	assert_eq(await claude.launch_env("/opt/claude-agent-acp", {}), {}, "sin npx no se sabe cuál trae")
+	_write(cli, "#!/bin/sh\necho '2.1.99 (Claude Code)'\n", true)
+	assert_eq(await claude.launch_env("npx", {}), {}, "la misma versión: el que trae")
+	_write(cli, "#!/bin/sh\necho roto; exit 1\n", true)
+	assert_eq(await claude.launch_env("npx", {}), {}, "no contesta: el que trae")
+
+	for key: String in saved:
+		if saved[key] == null:
+			OS.unset_environment(key)
+		else:
+			OS.set_environment(key, saved[key])
+	OS.execute("rm", ["-rf", root])
+
+
+func _write(path: String, text: String, executable := false) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	if executable:
+		OS.execute("chmod", ["+x", path])
