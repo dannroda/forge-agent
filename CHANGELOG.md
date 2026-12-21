@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-21
+
 ### Fixed
 
 - **Rejected read-only shell commands pointed Google Antigravity to tools it doesn't have**: the rejection and the instructions told it to use Read, Glob and Grep, Claude Code's tools, so Antigravity worked around it with scripts in the editor. Each agent is now pointed to its own file tools: view_file, list_dir, find_by_name and grep_search for Antigravity.
