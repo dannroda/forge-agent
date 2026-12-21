@@ -92,3 +92,12 @@ func test_claude_quota_from_cli() -> void:
 		return
 	assert_true(how.args.has("/usage") and how.args.has("--no-session-persistence"), "su CLI, sin dejar sesión: %s" % [how])
 	assert_true(how.get("until_data", false), "solo hasta que lleguen los usage_update")
+
+
+## El rechazo de un comando que solo lee nombra las tools de archivos del agente: las de Antigravity
+## no se llaman Read/Glob/Grep, y con esos nombres no sabía qué usar (terminaba en godot.execute).
+func test_read_only_rejection_names_the_agents_file_tools() -> void:
+	var controller := preload("res://addons/forge_agent/session/session_controller.gd").new()
+	assert_true(controller.permissions._read_only_reason().contains("(Read, Glob, Grep"), "por defecto, las de Claude Code")
+	controller.adapter = AgentAdapters.for_profile("agy", PackedStringArray(["acp"]), "antigravity")
+	assert_true(controller.permissions._read_only_reason().contains("(view_file, list_dir, find_by_name, grep_search"), "con agy, las suyas: " + controller.permissions._read_only_reason())

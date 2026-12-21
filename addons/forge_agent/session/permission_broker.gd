@@ -27,7 +27,7 @@ const ShellCommand := preload("shell_command.gd")
 const HARNESS_ALLOW_ALWAYS := "godot_agent_allow_always"
 const ProjectWriteGuard := preload("project_write_guard.gd")
 ## m11-76: un comando de shell que solo mira archivos y que iba a preguntar se rechaza sin tarjeta.
-const READ_ONLY_REASON := "this shell command only reads files, and the shell asks the user for permission. Read files with your own file tools (Read, Glob, Grep)%s: they never ask. Don't use Python or other scripts to inspect files either."
+const READ_ONLY_REASON := "this shell command only reads files, and the shell asks the user for permission. Read files with your own file tools (%s)%s: they never ask. Don't use Python or other scripts to inspect files either."
 const READ_ONLY_EDITOR_TOOLS := " or with godot.list_files (a folder from the editor's filesystem, with resource types and image sizes) and godot.find_in_files (search in the project's text files, .tscn included)"
 const GODOT_WINDOW_REASON := "it opens Godot in its own window (%s). Command-line Godot only runs with --headless%s."
 const GODOT_WINDOW_EDITOR_TOOLS := "; to see the game, run it in the editor with godot.run_scene and capture it with godot.capture_game_frame"
@@ -62,10 +62,12 @@ var _approved_subagents: Dictionary = {}
 
 ## false sin el MCP del editor (la app aparte, m20): los rechazos no mandan a tools godot.* que el agente no tiene.
 var editor_tools := true
+## Los nombres de las tools de archivos del agente (los da su adaptador).
+var file_tools := "Read, Glob, Grep"
 
 
 func _read_only_reason() -> String:
-	return READ_ONLY_REASON % (READ_ONLY_EDITOR_TOOLS if editor_tools else "")
+	return READ_ONLY_REASON % [file_tools, READ_ONLY_EDITOR_TOOLS if editor_tools else ""]
 
 
 func _godot_window_reason(launch: String) -> String:

@@ -291,9 +291,9 @@ var session_key: String = ""
 
 var _process: AgentProcess
 var _profile: AgentProfile
-## Lo propio del agente conectado (cuota, cuenta, `_meta`): sale del perfil al arrancar y del
-## `agentInfo` después de initialize (m13-04).
-var adapter: AgentAdapter = AgentAdapter.new()
+## Lo propio del agente (cuota, cuenta, `_meta`, sus tools): del perfil y después del `agentInfo` (m13-04).
+var adapter: AgentAdapter = AgentAdapter.new():
+	set(value): adapter = value; permissions.file_tools = value.file_tools()
 ## Últimas líneas de stderr del agente (para el aviso de error, m12-13).
 var _stderr_tail: PackedStringArray = []
 var _system_prompt_sent: bool = false
@@ -2160,8 +2160,7 @@ func system_prompt() -> String:
 	variables["project_path"] = variables.get("project_path", cwd)
 	variables["project_name"] = variables.get("project_name", cwd.get_file())
 	variables["godot_version"] = variables.get("godot_version", Engine.get_version_info().string)
-	variables["project_tools_dir"] = variables.get("project_tools_dir", "res://agent_tools")
-	variables["godot_bin"] = variables.get("godot_bin", EditorBinary.path())
+	variables.merge({"project_tools_dir": "res://agent_tools", "godot_bin": EditorBinary.path(), "file_tools": adapter.file_tools()})
 	variables["headless_guide"] = variables.get("headless_guide", ProjectSettings.globalize_path(HEADLESS_GUIDE_PATH))
 	variables["csharp_rules"] = CSHARP_RULES if not CsharpBuild.find_project(cwd).is_empty() else ""
 	variables["native_rules"] = NATIVE_RULES if not NativeBuild.find_project(cwd).is_empty() else ""

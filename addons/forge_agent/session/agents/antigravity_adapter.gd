@@ -44,6 +44,10 @@ func model_changed(quota: RefCounted, model_name: String) -> void:
 	quota.call(&"select_antigravity_model", model_name)
 
 
+func file_tools() -> String:
+	return "view_file, list_dir, find_by_name, grep_search"
+
+
 func api_key_variable() -> String:
 	return "GEMINI_API_KEY"
 

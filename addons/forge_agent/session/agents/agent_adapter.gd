@@ -35,6 +35,11 @@ func read_quota(_text: String, _quota: RefCounted, _model: RefCounted, _model_na
 	pass
 
 
+## Cómo se llaman sus tools de archivos, para los rechazos que mandan a usarlas en vez del shell.
+func file_tools() -> String:
+	return "Read, Glob, Grep"
+
+
 ## Se eligió otro modelo: los agentes con cuota por grupo de modelos cambian de grupo.
 func model_changed(_quota: RefCounted, _model_name: String) -> void:
 	pass
