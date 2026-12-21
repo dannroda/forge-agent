@@ -138,9 +138,9 @@ var _row: HBoxContainer
 var _mention_button: Button
 var _commands_button: Button
 var _spacer: Control
-## Cuánto se compactó la fila: 0 = completa, 1 = enviar sin texto, 2 = sin medidor, 3 = sin `/`,
-## 4 = sin `@`, 5 = sin captura ni esfuerzo y el agente cortado con «…», 6 = el modelo se corta con
-## «…», 7 = también el modo (m12-52).
+## Cuánto se compactó la fila: 0 = completa, 1 = enviar sin texto y el agente cortado con «…» (su
+## nombre está en el tooltip; antes que esconder Planificar, `/` o `@`), 2 = sin medidor, 3 = sin `/`,
+## 4 = sin `@`, 5 = sin captura ni esfuerzo, 6 = el modelo se corta con «…», 7 = también el modo (m12-52).
 const MAX_COMPACT_LEVEL := 8
 ## El selector de agente cortado: el punto de estado, «…» y «▾».
 const AGENT_CLIPPED_MIN := 56
@@ -1242,7 +1242,7 @@ func _fit_row() -> void:
 	_meter.visible = level < 3
 	_plan_button.visible = _cap("plan") and level < 4
 	_effort_button.visible = _effort_button.has_values() and level < 6
-	RowFit.clip(_agent_button, level >= 6, AGENT_CLIPPED_MIN)
+	RowFit.clip(_agent_button, level >= 1, AGENT_CLIPPED_MIN)
 	RowFit.clip(_model_button, level >= 7, 60)
 	RowFit.clip(_mode_button, level >= 8, MODE_CLIPPED_MIN)
 	_spacer.visible = level < 7
@@ -1310,7 +1310,7 @@ func _row_width(level: int) -> float:
 		elif control == _model_button:
 			width += _model_width(level >= 7)
 		elif control == _agent_button:
-			width += RowFit.option_width(_agent_button, level >= 6, AGENT_CLIPPED_MIN)
+			width += RowFit.option_width(_agent_button, level >= 1, AGENT_CLIPPED_MIN)
 		elif control == _mode_button:
 			width += _mode_strip.get_combined_minimum_size().x if level == 0 and _strip_usable() else RowFit.option_width(_mode_button, level >= 8, MODE_CLIPPED_MIN)
 		else:

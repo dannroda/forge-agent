@@ -48,7 +48,7 @@ func run(tree: SceneTree, plugin: Object, dock: Control, shot_path: String) -> A
 	dock.call(&"load_project_modes")
 	await _check(dock, controller, shot_path)
 	await _check_request_mode(dock)
-	await _check_long_name(dock)
+	await _check_long_name(dock, plugin)
 	if plugin:
 		_check_extensions(plugin)
 		_check_oneshot(plugin)
@@ -167,7 +167,7 @@ func _check_request_mode(dock: Control) -> void:
 ## m12-52: un modo del proyecto de nombre largo («Level design (Build)») compacta la fila del composer
 ## en vez de ensanchar el dock, con el dock a 480 y a 320 px y la fila de una sesión activa (medidor,
 ## modelo, Enviar).
-func _check_long_name(dock: Control) -> void:
+func _check_long_name(dock: Control, plugin: Object) -> void:
 	var dir := ProjectSettings.globalize_path(WORK_DIR)
 	_write(dir.path_join("modes/level_design.json"), JSON.stringify({
 		"version": 1, "name": "Level design", "base": "build", "when_to_use": "Laying out levels",
@@ -185,6 +185,9 @@ func _check_long_name(dock: Control) -> void:
 	while guard and not (guard.get_script() and (guard.get_script() as Script).resource_path.ends_with("min_size_guard.gd")):
 		guard = guard.get_parent() as Control
 	var start_width := int(guard.size.x)
+	# El panel de abajo comparte la columna del centro y su mínimo depende de la pestaña que quedó
+	# abierta (531 px con la configuración de fábrica): frenaba el dock antes de 480. Como en oneshot_ui_check.
+	(plugin.get(&"_plugin") as EditorPlugin).hide_bottom_panel()
 	for width: int in [480, 400, 320]:
 		await LayoutCheck.set_dock_width(guard, width)
 		# Un cambio de compactación que deshace el anterior espera FIT_SETTLE_MS (250 ms) y se vuelve a medir.
