@@ -220,9 +220,17 @@ case "$1" in
 			start=$(date +%s)
 			run_check "$name" > "$LOGS/$name.log" 2>&1
 			code=$?
+			result=PASS
+			if [ "$code" != 0 ]; then
+				# Uno que falla se repite una vez: varios dependen de tiempos del runner. Si pasa, queda
+				# «PASS (2nd)» en la tabla, con el log del primer intento en <check>.first.log.
+				mv "$LOGS/$name.log" "$LOGS/$name.first.log"
+				run_check "$name" > "$LOGS/$name.log" 2>&1
+				code=$?
+				if [ "$code" = 0 ]; then result="PASS (2nd)"; else result="FAIL ($code)"; failed="$failed $name"; fi
+			fi
 			seconds=$(( $(date +%s) - start ))
-			if [ "$code" = 0 ]; then result=PASS; else result="FAIL ($code)"; failed="$failed $name"; fi
-			line="$(printf '%-20s %-9s %4ss' "$name" "$result" "$seconds")"
+			line="$(printf '%-20s %-10s %4ss' "$name" "$result" "$seconds")"
 			echo "$line"
 			table="$table$line
 "

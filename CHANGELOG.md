@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Fixed
+
+- **Separate copies missed the project's submodules**: a tab in a separate copy (and each variant) is a git worktree, and git doesn't fill a worktree's submodules, so an addon that came from a submodule was missing there and the variant's regressions couldn't run. The copy now fills them from the project's own checkout, without the network and without touching the project's git settings.
+
 ## [0.8.7] - 2026-12-21
 
 ### Changed

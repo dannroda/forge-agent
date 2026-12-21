@@ -40,7 +40,25 @@ func create(stamp: String) -> bool:
 		last_error = I18n.t("git worktree failed: %s") % added.output
 		return false
 	info = {"dir": dir, "project": dir.path_join(prefix) if not prefix.is_empty() else dir, "branch": branch, "base": base, "base_branch": base_branch, "prefix": prefix, "top": top}
+	await _init_submodules(top, dir)
 	return true
+
+
+## `git worktree add` deja vacíos los submódulos (un addon como submódulo; AnvilMcp en el repo del
+## harness): sin ellos la copia no tiene sus scripts y, por ejemplo, las regresiones no corren. Se
+## clonan del checkout del proyecto, sin red; uno que ahí no está inicializado queda vacío también.
+func _init_submodules(top: String, dir: String) -> void:
+	var listed := await git.run(["-C", top, "config", "-f", ".gitmodules", "--get-regexp", "^submodule\\..*\\.path$"])
+	for line: String in str(listed.output).split("\n", false) if listed.code == 0 else PackedStringArray():
+		var name := line.get_slice(" ", 0).trim_prefix("submodule.").trim_suffix(".path")
+		var path := line.get_slice(" ", 1)
+		var source := top.path_join(path)
+		if not FileAccess.file_exists(source.path_join(".git")) and not DirAccess.dir_exists_absolute(source.path_join(".git")):
+			continue
+		# La URL va por -c: con `git config` cambiaría la del repo principal (los worktrees la comparten).
+		var updated := await git.run(["-C", dir, "-c", "protocol.file.allow=always", "-c", "submodule.%s.url=%s" % [name, source], "submodule", "update", "--init", "--", path])
+		if updated.code != 0:
+			push_warning("ForgeAgent: the separate copy has no submodule %s: %s" % [path, updated.output])
 
 
 ## Al lado del repo y no adentro: `<repo>.godot-agent-copies/<stamp>`.

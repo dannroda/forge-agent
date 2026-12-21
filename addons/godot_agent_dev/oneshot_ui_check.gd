@@ -111,13 +111,17 @@ func run_oneshot(tree: SceneTree, shot_path: String = "") -> PackedStringArray:
 	# El ancho se pide con lo que mide el centro ahora; si el layout seguía acomodándose (el panel de
 	# abajo recién escondido, el dock recién al frente) el objetivo quedaba corto y el centro en 367
 	# (m16-19, una vez en 4.8-beta3). Se mide con el layout quieto y se reintenta con la medida nueva.
+	# Hasta 340 px o, si el editor no baja tanto, hasta su mínimo: con las fuentes del runner de CI el
+	# centro no baja de 405 (el editor y el formulario piden más), y lo que importa es que a ese ancho
+	# el formulario entre apilado.
+	var narrow := maxi(NARROW_CENTER_WIDTH, _center_min_width(form))
 	for attempt in 3:
 		await _stable_width(form)
-		if form.size.x <= NARROW_CENTER_WIDTH + 8:
+		if form.size.x <= narrow + 8:
 			break
-		await LayoutCheck.set_dock_width(dock_for_width, int(dock_for_width.size.x + form.size.x) - NARROW_CENTER_WIDTH)
+		await LayoutCheck.set_dock_width(dock_for_width, int(dock_for_width.size.x + form.size.x) - narrow)
 	await _stable_width(form)
-	_check(form.size.x <= NARROW_CENTER_WIDTH + 8, "el centro no baja a %d px: queda en %d (el formulario pide %d, el centro %d, dock %d)" % [NARROW_CENTER_WIDTH, form.size.x, (form.get_child(0) as Control).get_combined_minimum_size().x, _center_min_width(form), dock_for_width.size.x])
+	_check(form.size.x <= narrow + 8, "el centro no baja a %d px: queda en %d (el formulario pide %d, el centro %d, dock %d)" % [narrow, form.size.x, (form.get_child(0) as Control).get_combined_minimum_size().x, _center_min_width(form), dock_for_width.size.x])
 	_shot(shot_path, "_form_narrow")
 	for failure: String in LayoutCheck.form_fits(form):
 		_check(false, "centro angosto (%d px): %s" % [form.size.x, failure])

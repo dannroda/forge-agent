@@ -41,6 +41,37 @@ func test_copy_lifecycle() -> void:
 	assert_eq(_git(repo, ["branch", "--list", session.info.branch]), "", "y su rama")
 
 
+## Un addon como submódulo (AnvilMcp en el repo del harness): `git worktree add` lo deja vacío; la
+## copia lo clona del checkout del proyecto, sin red, y la URL del repo principal no cambia.
+func test_copy_has_the_submodules() -> void:
+	if OS.execute("git", ["--version"]) != 0:
+		return
+	var base := ProjectSettings.globalize_path("user://unit_tests/worktree_sub")
+	AddonUpdater._remove_tree(base)
+	var addon := base.path_join("addon")
+	var repo := base.path_join("repo")
+	DirAccess.make_dir_recursive_absolute(addon)
+	DirAccess.make_dir_recursive_absolute(repo)
+	_write(addon.path_join("tool.gd"), "tool\n")
+	_write(repo.path_join("main.gd"), "main\n")
+	var id := ["-c", "user.name=t", "-c", "user.email=t@t"]
+	for args: Array in [["init", "-q"], id + ["add", "-A"], id + ["commit", "-qm", "addon"]]:
+		OS.execute("git", PackedStringArray(["-C", addon]) + PackedStringArray(args))
+	OS.execute("git", PackedStringArray(["-C", repo, "init", "-q"]))
+	# Con una URL que no existe: si la copia usara la del submódulo, fallaría.
+	OS.execute("git", PackedStringArray(["-C", repo, "-c", "protocol.file.allow=always"] + id + ["submodule", "add", "-q", addon, "addons/tool"]))
+	OS.execute("git", PackedStringArray(["-C", repo, "config", "-f", ".gitmodules", "submodule.addons/tool.url", "https://invalid.example/tool.git"]))
+	OS.execute("git", PackedStringArray(["-C", repo, "config", "submodule.addons/tool.url", "https://invalid.example/tool.git"]))
+	for args: Array in [id + ["add", "-A"], id + ["commit", "-qm", "base"]]:
+		OS.execute("git", PackedStringArray(["-C", repo]) + PackedStringArray(args))
+	var session := WorktreeSession.new(repo)
+	assert_true(await session.create("t1"), "crea la copia: %s" % session.last_error)
+	assert_true(FileAccess.file_exists(str(session.info.project).path_join("addons/tool/tool.gd")), "con el submódulo")
+	assert_eq(_git(repo, ["config", "submodule.addons/tool.url"]), "https://invalid.example/tool.git", "la URL del repo principal no cambia")
+	await session.remove(true)
+	assert_false(DirAccess.dir_exists_absolute(session.info.dir), "la copia se borra, con el submódulo adentro")
+
+
 func _git(root: String, args: Array) -> String:
 	var output := []
 	OS.execute("git", PackedStringArray(["-C", root]) + PackedStringArray(args), output, true)
