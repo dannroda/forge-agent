@@ -1876,13 +1876,13 @@ func _watch_cancel(generation: int, connect_generation: int) -> void:
 	_record_turn_end("cancelled")
 
 
-## El usuario eligió un modelo en el selector (m11-38): se manda y queda recordado para el modo actual
-## de esta pestaña, con este perfil.
-func choose_model(value: String) -> bool:
+## El usuario eligió un valor en un selector del composer: se manda y, si es el modelo (m11-38), queda
+## recordado para el modo actual de esta pestaña, con este perfil.
+func choose_option(id: String, value: String) -> bool:
 	var option := model.model_option()
-	if option.is_empty():
-		return false
-	if not await set_config_option(str(option.get("id", "model")), value):
+	if id != str(option.get("id", "model")):
+		return await set_config_option(id, value)
+	if option.is_empty() or not await set_config_option(id, value):
 		return false
 	if mode_models and _profile:
 		mode_models.remember_for(_profile.id, _model_key(), value, ModeModels.option_name(option, value))

@@ -131,7 +131,7 @@ func test_choose_remembers_for_the_current_mode() -> void:
 	var store := _store()
 	var sent: Array = []
 	var controller := _controller(store, sent, M.BUILD)
-	var run := func() -> void: await controller.choose_model("sonnet")
+	var run := func() -> void: await controller.choose_option("model", "sonnet")
 	run.call()
 	assert_eq(_model_requests(sent), ["sonnet"], "se manda")
 	_reply(controller, sent, "session/set_config_option")
@@ -141,7 +141,7 @@ func test_choose_remembers_for_the_current_mode() -> void:
 	# Elegir en Preguntar y volver: cada modo con el suyo, el aviso una sola vez por pestaña.
 	controller.model.set_harness_mode(M.ASK)
 	assert_eq(_model_requests(sent), ["sonnet"], "Preguntar sin recordado: nada")
-	run = func() -> void: await controller.choose_model("opus")
+	run = func() -> void: await controller.choose_option("model", "opus")
 	run.call()
 	_reply(controller, sent, "session/set_mode")
 	_reply(controller, sent, "session/set_config_option")
@@ -179,7 +179,7 @@ func test_agent_without_a_model_option() -> void:
 	var controller := _controller(store, sent, M.BUILD, [{"id": "effort", "category": "thought_level", "options": []}])
 	controller.model.set_harness_mode(M.ASK)
 	assert_eq(_model_requests(sent), [], "sin la opción no se manda nada")
-	assert_false(await controller.choose_model("opus"), "ni se elige")
+	assert_false(await controller.choose_option("model", "opus"), "ni se elige")
 	assert_eq(controller.model_tooltip(), "", "ni tooltip")
 	var none: Array = []
 	var bare := _controller(null, none, M.BUILD)
@@ -222,7 +222,7 @@ func test_project_mode_models() -> void:
 	_reply(controller, sent, "session/set_mode")
 	_reply(controller, sent, "session/set_config_option")
 	await _frames()
-	var run := func() -> void: await controller.choose_model("haiku")
+	var run := func() -> void: await controller.choose_option("model", "haiku")
 	run.call()
 	_reply(controller, sent, "session/set_config_option")
 	await _frames()

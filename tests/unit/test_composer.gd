@@ -269,13 +269,13 @@ func test_model_label() -> void:
 	assert_eq(button.get_item_tooltip(0), "Default (recommended)", "y el nombre original en el tooltip")
 	var effort: OptionButton = composer.get(&"_effort_button")
 	assert_false(effort.visible, "sin opción de esfuerzo, oculto")
-	composer.call(&"set_effort_option", {"id": "effort", "currentValue": "high", "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]})
+	composer.call(&"set_model_option", {"id": "model", "currentValue": "default", "options": options}, "", {"id": "effort", "currentValue": "high", "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]})
 	assert_true(effort.visible and effort.text == "High", "muestra el actual")
 	var picked: Array = []
-	composer.connect(&"effort_selected", func(id: String, value: String) -> void: picked.append([id, value]))
+	composer.connect(&"option_selected", func(id: String, value: String) -> void: picked.append([id, value]))
 	effort.item_selected.emit(0)
 	assert_eq(picked, [["effort", "low"]], "elegir manda id y valor")
-	composer.call(&"set_effort_option", {})
+	composer.call(&"set_model_option", {"currentValue": "default", "options": options})
 	assert_false(effort.visible, "un modelo sin esfuerzo lo oculta")
 	composer.queue_free()
 

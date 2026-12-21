@@ -430,12 +430,9 @@ func _ready() -> void:
 	_composer.capabilities_provider = _composer_capabilities
 	_composer.cancel_requested.connect(_on_cancel_requested)
 	_controller.reject_feedback.connect(_on_reject_feedback)
-	_composer.model_selected.connect(func(value: String) -> void:
-		await _controller.choose_model(value)
-		_refresh_model_option())  # ya recordado: el tooltip lo dice
-	_composer.effort_selected.connect(func(id: String, value: String) -> void:
-		await _controller.set_config_option(id, value)
-		_refresh_model_option())
+	_composer.option_selected.connect(func(id: String, value: String) -> void:
+		await _controller.choose_option(id, value)
+		_refresh_model_option())  # el modelo ya quedó recordado: el tooltip lo dice
 	_build_mode_selector()
 	_composer.screenshot_requested.connect(_on_screenshot_requested)
 	_composer.image_pasted.connect(func(image: Image) -> void: attach_image(image, I18n.t("pasted image")))
@@ -2358,8 +2355,7 @@ func confirm_on_machine(data: Dictionary) -> void:
 
 ## El selector de modelo con el tooltip del modo para el que se recuerda (m11-38).
 func _refresh_model_option() -> void:
-	_composer.set_model_option(_model.model_option(), _controller.model_tooltip())
-	_composer.set_effort_option(_model.effort_option())
+	_composer.set_model_option(_model.model_option(), _controller.model_tooltip(), SessionModel.ModeModels.effort_option(_model.config_options))
 
 
 func _confirm_on_machine(data: Dictionary) -> void:

@@ -44,7 +44,7 @@
   "addons/forge_agent/session/session_controller.gd": 2887,
   "addons/forge_agent/session/session_model.gd": 1167,
   "addons/forge_agent/ui/dock/agent_dock.gd": 3282,
-  "addons/forge_agent/ui/dock/composer.gd": 1397,
+  "addons/forge_agent/ui/dock/composer.gd": 1387,
   "addons/forge_agent/ui/main_screen/agent_main_screen.gd": 2074,
   "addons/forge_agent/ui/settings/settings_dialog.gd": 1525
  },
@@ -68,7 +68,7 @@
   "addons/forge_agent/standalone/main.gd::_build_header": 99,
   "addons/forge_agent/ui/dock/agent_dock.gd::_build_header": 121,
   "addons/forge_agent/ui/dock/agent_dock.gd::_ready": 195,
-  "addons/forge_agent/ui/dock/composer.gd::_ready": 153,
+  "addons/forge_agent/ui/dock/composer.gd::_ready": 152,
   "addons/forge_agent/ui/dock/entries/elicitation_view.gd::_build_fields": 145,
   "addons/forge_agent/ui/dock/entries/notice_view.gd::refresh": 85,
   "addons/forge_agent/ui/dock/entries/permission_view.gd::_build": 113,
