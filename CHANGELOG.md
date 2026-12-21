@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-21
+
 ### Fixed
 
 - **Google Antigravity's quota stopped updating**: since 1.6, `agy acp` publishes `/usage`, so the quota was asked through the session (only between turns, and its answer couldn't be read) and the ring kept old figures. With `agy`, the quota now always comes from `agy usage --json`, also during a turn.
