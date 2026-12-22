@@ -77,6 +77,7 @@ const CANCEL_TIMEOUT_SEC := 8.0
 const PROTOCOL_VERSION := 1
 const CLIENT_NAME := "godot-agent-harness"
 const CLIENT_TITLE := "Godot Agent Harness"
+const GodotMcpAlias := preload("godot_mcp_alias.gd")
 const SYSTEM_PROMPT_PATH := "res://addons/forge_agent/config/system_prompt.md"
 ## Guía de Godot por línea de comandos (m14-06): el prompt da su ruta; las sesiones en una copia la
 ## reciben entera.
@@ -243,6 +244,8 @@ signal turn_changes_reported(data: Dictionary)
 var cwd: String = ""
 ## Callable() -> Array: entradas `mcpServers` para session/new (el server del addon, M3).
 var mcp_servers_provider: Callable
+## Callable() -> Dictionary: GodotMcpAlias.launch_env de esta pestaña (solo se usa con Antigravity).
+var mcp_env_provider: Callable
 ## Callable() -> Dictionary: `_meta` de session/new y session/load (m7-36: las skills del proyecto
 ## van en `claudeCode.options.skills`). {} = sin `_meta`.
 var session_meta_provider: Callable
@@ -297,6 +300,7 @@ var adapter: AgentAdapter = AgentAdapter.new():
 ## Últimas líneas de stderr del agente (para el aviso de error, m12-13).
 var _stderr_tail: PackedStringArray = []
 var _system_prompt_sent: bool = false
+var _godot_alias := GodotMcpAlias.new()
 ## Ya se avisó que el agente trabaja fuera de un turno pedido desde el chat (se rearma con cada prompt).
 var _outside_turn_noticed: bool = false
 ## Hay un turno que no salió del chat en curso (m12-61): ya se buscó qué lo arrancó. Lo cierra el
@@ -387,7 +391,7 @@ func setup(session_model: SessionModel, log_sink: AgentLog, working_dir: String)
 	permissions.shell_rules_changed.connect(shell_rules_changed.emit)
 	permissions.permissions_changed.connect(permissions_changed.emit)
 	permissions.reject_feedback.connect(_on_reject_feedback)  # un método, no un lambda: sin ciclo de referencias
-	client.set_request_handler("session/request_permission", permissions.on_request_permission)
+	client.set_request_handler("session/request_permission", _on_request_permission)
 	client.set_request_handler("elicitation/create", _on_create_elicitation)
 	client.set_notification_handler("elicitation/complete", _on_complete_elicitation)
 	client.incoming_cancelled.connect(_on_incoming_cancelled)
@@ -460,6 +464,8 @@ func start(agent_profile: AgentProfile, resume: Dictionary = {}) -> bool:
 		agent_log.add_secret(secret)
 	model.set_state(SessionModel.SessionState.STARTING)
 	var extra_env: Dictionary = await adapter.launch_env(agent_profile.command, own_env)
+	if adapter.kind == AgentAdapter.ClaudeExtensions.AGENT_ANTIGRAVITY and mcp_env_provider.is_valid():
+		extra_env = extra_env.merged(mcp_env_provider.call())
 	if generation != _connect_generation:
 		return false
 	agent_log.add(AgentLog.CH_PROC, "Launching %s: %s %s" % [agent_profile.display_name, agent_profile.command_line(), extra_env if extra_env else ""])
@@ -542,11 +548,9 @@ func _open_session(generation: int, close_previous: bool) -> bool:
 		_closing_previous = false
 		if generation != _connect_generation:
 			return false
-	var mcp_servers: Array = mcp_servers_provider.call() if mcp_servers_provider.is_valid() else []
-	_warn_godot_mcp_collision(mcp_servers)
 	var req_id := client.next_request_id()
 	_session_request_id = req_id
-	var result := await client.request("session/new", _with_meta({"cwd": cwd, "mcpServers": mcp_servers}))
+	var result := await client.request("session/new", _with_meta({"cwd": cwd, "mcpServers": _session_mcp_servers()}))
 	if _session_request_id == req_id:
 		_session_request_id = 0
 	if generation != _connect_generation or result.error.get("code") == AcpClient.ERR_REQUEST_CANCELLED:
@@ -2166,6 +2170,8 @@ func system_prompt() -> String:
 	variables["native_rules"] = NATIVE_RULES if not NativeBuild.find_project(cwd).is_empty() else ""
 	variables["scope_compass_rules"] = SCOPE_COMPASS_RULES if ScopeCompass.detect(cwd) else ""
 	var note := NO_GODOT_TOOLS_NOTE if not bool(variables.get("godot_tools", true)) else ""
+	if _godot_alias.active:
+		note += GodotMcpAlias.PROMPT_NOTE
 	return "<harness_context>\n%s%s\n</harness_context>" % [template.format(variables), note]
 
 
@@ -2320,9 +2326,14 @@ func _send_line(line: String) -> bool:
 	return _process != null and _process.send_line(line)
 
 
+func _on_request_permission(params: Dictionary) -> Variant:
+	return await permissions.on_request_permission(_godot_alias.incoming(params, "toolCall"))
+
+
 ## Durante session/load el agente vuelve a mandar toda la conversación; acá se descarta, porque
 ## model.session_id recién se asigna con la respuesta y el dock ya la armó desde el historial.
 func _on_session_update(params: Dictionary) -> void:
+	params = _godot_alias.incoming(params, "update")
 	if not params.get("update") is Dictionary:
 		return
 	if params.get("sessionId") != model.session_id:
@@ -2436,12 +2447,10 @@ func _load_session(record: Dictionary, generation: int) -> bool:
 		model.session_id = session_id
 		if history and _profile:
 			history.begin(session_id, _profile.id, _profile.label(), cwd, record, _profile.account_dir)
-	var mcp_servers: Array = mcp_servers_provider.call() if mcp_servers_provider.is_valid() else []
-	_warn_godot_mcp_collision(mcp_servers)
 	_cancel_abandoned_requests()
 	var req_id := client.next_request_id()
 	_session_request_id = req_id
-	var result := await client.request(method, _with_meta({"sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers}))
+	var result := await client.request(method, _with_meta({"sessionId": session_id, "cwd": cwd, "mcpServers": _session_mcp_servers()}))
 	if _session_request_id == req_id:
 		_session_request_id = 0
 	if generation != _connect_generation or result.error.get("code") == AcpClient.ERR_REQUEST_CANCELLED:
@@ -2860,26 +2869,17 @@ func _on_config_options_changed(_options: Array) -> void:
 	adapter.model_changed(quota, _current_model_name())
 
 
-## Avisa si el agente ya tiene un MCP `godot` configurado afuera (global o del proyecto) y Forge Agent
-## también le pasa el suyo en session/new: los clientes ACP como Antigravity renombra uno a
-## `godot_<hash>`, duplicando las tools (m13-42).
-func _warn_godot_mcp_collision(mcp_servers: Array) -> void:
-	if _profile == null:
-		return
-	var injects_godot := false
-	for entry: Variant in mcp_servers:
-		if entry is Dictionary and str(entry.get("name", "")) == PermissionPolicy.ExternalMcpServers.RESERVED_NAME:
-			injects_godot = true
-			break
-	if not injects_godot:
-		return
-	var origin := AgentAdapter.ClaudeExtensions.configured_mcp_server_origin(
-		adapter.kind, PermissionPolicy.ExternalMcpServers.RESERVED_NAME, cwd, _profile.resolved_env()
-	)
-	if origin.is_empty():
-		return
-	agent_log.add(AgentLog.CH_MCP, "MCP collision: %s already defines «godot» (%s scope) while Forge Agent injects its own" % [adapter.kind, origin])
-	model.add_notice(
-		I18n.t("This agent already has a «godot» MCP server configured (%s scope). Forge Agent also injects its own «godot» server for this session, which can duplicate tools or rename one to «godot_<hash>» (blocked to protect session coordination). Remove the extra «godot» entry from the agent's MCP config when using Forge Agent.") % origin,
-		ChatEntry.NoticeLevel.WARNING
-	)
+## Los MCP para session/new y session/load. Si el agente ya tiene un `godot` configurado afuera, en
+## Antigravity el nuestro va con otro nombre (ver godot_mcp_alias.gd); en los demás, se avisa (m13-42).
+func _session_mcp_servers() -> Array:
+	var servers: Array = mcp_servers_provider.call() if mcp_servers_provider.is_valid() else []
+	var reserved := PermissionPolicy.ExternalMcpServers.RESERVED_NAME
+	var origin := ""
+	if _profile != null and servers.any(func(entry: Variant) -> bool: return entry is Dictionary and entry.get("name") == reserved):
+		origin = AgentAdapter.ClaudeExtensions.configured_mcp_server_origin(adapter.kind, reserved, cwd, _profile.resolved_env())
+	servers = _godot_alias.outgoing(adapter.kind, servers, origin)
+	if not origin.is_empty():
+		agent_log.add(AgentLog.CH_MCP, "MCP collision: %s already defines «godot» (%s scope); ours goes as «%s»" % [adapter.kind, origin, GodotMcpAlias.ALIAS if _godot_alias.active else reserved])
+		if not _godot_alias.active:
+			model.add_notice(I18n.t("This agent already has a «godot» MCP server configured (%s scope). Forge Agent also injects its own «godot» server for this session, which can duplicate tools or rename one to «godot_<hash>» (blocked to protect session coordination). Remove the extra «godot» entry from the agent's MCP config when using Forge Agent.") % origin, ChatEntry.NoticeLevel.WARNING)
+	return servers

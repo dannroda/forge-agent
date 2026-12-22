@@ -13,6 +13,7 @@ signal permissions_changed
 ## prompt del harness con la etiqueta `label` apenas termine el turno, aunque termine cancelled.
 signal reject_feedback(text: String, label: String)
 
+const GodotMcpAlias := preload("godot_mcp_alias.gd")
 const AcpClient := preload("../acp/acp_client.gd")
 const SessionModel := preload("session_model.gd")
 const ChatEntry := preload("chat_entry.gd")
@@ -610,6 +611,8 @@ static func _colliding_godot_mcp(group: String) -> String:
 
 func _reject_colliding_godot_mcp(server: String, request: PermissionRequest) -> Dictionary:
 	_log_perm("rejected, colliding Godot MCP server name: %s" % server)
+	if server == GodotMcpAlias.OUTSIDE:
+		return _auto_reject(request, GodotMcpAlias.OUTSIDE_REASON)
 	var msg := I18n.t("Rejected MCP server «%s»: it looks like a duplicate of «godot» renamed after a name collision with a global MCP registration. Remove the global «godot» MCP entry from the agent config when using Forge Agent so tools are not duplicated and session coordination cannot be bypassed.") % server
 	model.add_notice(msg, ChatEntry.NoticeLevel.WARNING)
 	return _auto_reject(request, msg)

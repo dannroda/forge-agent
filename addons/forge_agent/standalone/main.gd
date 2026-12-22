@@ -483,6 +483,8 @@ func _make_controller(model: SessionModel, id: String) -> SessionController:
 	controller.set_terminal_handler(terminal)
 	# Por id: un lambda que capture el controller que lo guarda es un ciclo y no se libera nunca.
 	controller.mcp_servers_provider = func() -> Array: return _editor_mcp(id) if _sessions.has(id) else []
+	controller.mcp_env_provider = func() -> Dictionary:
+		return SessionController.GodotMcpAlias.launch_env(_mcp.url(), _mcp.session_token(id), _log) if _mcp.is_listening() and not McpPublication.read(EditorContext.project_path()).is_empty() else {}
 	return controller
 
 

@@ -8,6 +8,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 - **Claude Code uses your installed `claude` when it is newer**: the ACP adapter brings its own Claude Code, which can lag behind, so a new model showed up in the terminal and not in the dock. When a session starts, the harness compares both versions and runs the newest one. Set `CLAUDE_CODE_EXECUTABLE` in the agent's environment to choose one yourself.
 
+### Fixed
+
+- **Google Antigravity sessions acted as an outside agent when a `godot` MCP server was also in its own configuration**: Antigravity kept that one and renamed ForgeAgent's, so the tab's calls skipped its mode and permissions, its messages came from «external», and it could be locked out of the files it was editing itself. Now ForgeAgent's server goes in as `forge_godot`, the agent is told to use it, and AnvilMcp's own `godot` entry, if the agent calls it anyway, reaches the editor as that tab. You don't have to remove the entry.
+
 ## [0.8.8] - 2026-12-21
 
 ### Fixed

@@ -1194,9 +1194,7 @@ func _detach_anvil() -> void:
 
 ## Entradas `mcpServers` para session/new: la del addon (HTTP si el agente lo soporta; si no, el
 ## shim stdio) y los servers de terceros de Settings (m7-34).
-func _mcp_servers(session: String = PRIMARY_SESSION, model: SessionModel = null) -> Array:
-	if model == null:
-		model = _model
+func _mcp_servers(session: String, model: SessionModel) -> Array:
 	var result: Array = []
 	if _anvil and _anvil.is_listening():
 		var key := "" if session == PRIMARY_SESSION else session
@@ -2078,6 +2076,7 @@ func _make_controller(model: SessionModel, id: String, copy: WorktreeSession = n
 	terminal.extra_roots = _project_config.extra_fs_roots
 	controller.set_terminal_handler(terminal)
 	controller.mcp_servers_provider = _mcp_servers.bind(id, model)
+	controller.mcp_env_provider = func() -> Dictionary: return SessionController.GodotMcpAlias.launch_env(_anvil.server.url(), _anvil.token("" if id == PRIMARY_SESSION else id), _log) if _anvil and _anvil.is_listening() else {}
 	controller.session_key = id
 	controller.path_rules_on = func() -> bool: return _project_config == null or _project_config.path_rules
 	controller.plan_criteria_settings = func() -> Dictionary:

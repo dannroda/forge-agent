@@ -39,7 +39,7 @@
  },
  "file-size": {
   "addons/anvil_mcp/mcp/tools/run_tools.gd": 1559,
-  "addons/forge_agent/agent_plugin.gd": 3024,
+  "addons/forge_agent/agent_plugin.gd": 3023,
   "addons/forge_agent/oneshot/oneshot_run.gd": 2244,
   "addons/forge_agent/session/session_controller.gd": 2886,
   "addons/forge_agent/session/session_model.gd": 1167,
