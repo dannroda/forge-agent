@@ -81,6 +81,33 @@ func test_view() -> void:
 	view.queue_free()
 
 
+## Un comando con / en cola no corta el turno ni entra en él: espera, y su botón lo dice.
+func test_view_command_waits_for_the_turn() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var queue := PromptQueue.new()
+	var view: PanelContainer = PromptQueueView.new()
+	view.call(&"setup", queue)
+	view.set(&"needs_own_turn", func(text: String) -> bool: return text.begins_with("/"))
+	tree.root.add_child(view)
+	view.call(&"set_send_available", false, true, true)
+	queue.add("hola")
+	queue.add("/remote-control juego")
+	await tree.process_frame
+	var rows: VBoxContainer = view.get(&"_rows")
+	var message := rows.get_child(0).get_child(1) as Button
+	var command := rows.get_child(1).get_child(1) as Button
+	assert_true("without stopping" in message.tooltip_text, "un mensaje entra en el turno")
+	assert_true("when the current turn ends" in command.tooltip_text, "un comando espera a que termine")
+	assert_false(command.disabled, "se puede pasar al frente")
+	queue.move_to_front(1)
+	await tree.process_frame
+	command = rows.get_child(0).get_child(1) as Button
+	assert_true(command.disabled, "ya es el primero: sale solo")
+	view.call(&"set_send_available", true)
+	assert_false(command.disabled, "con el agente libre se manda ya")
+	view.queue_free()
+
+
 ## Los mensajes de otras sesiones que esperan juntos salen en un solo turno, con la etiqueta en el
 ## texto que queda; uno del usuario en el medio corta la tanda.
 func test_messages_from_sessions_join() -> void:

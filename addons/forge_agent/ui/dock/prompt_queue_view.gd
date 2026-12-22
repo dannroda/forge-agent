@@ -19,6 +19,9 @@ const ROW_CHARS := 120
 
 ## Callable(text: String) -> String: la etiqueta de un prompt del harness ("" = del usuario, m12-44).
 var harness_label_of: Callable
+## Callable(text: String) -> bool: un comando con / o un plan, que no entra en el turno que corre ni lo
+## corta: espera a que termine.
+var needs_own_turn: Callable
 var _queue: PromptQueue
 var _title: Label
 var _reason: Label
@@ -31,8 +34,9 @@ var _working: bool = false
 var _steerable: bool = false
 
 
-func setup(queue: PromptQueue) -> void:
+func setup(queue: PromptQueue, own_turn: Callable = Callable()) -> void:
 	_queue = queue
+	needs_own_turn = own_turn
 
 
 func _ready() -> void:
@@ -72,9 +76,7 @@ func set_send_available(available: bool, working: bool = false, steerable: bool 
 	_send_now.disabled = not available
 	for row: Node in _rows.get_children():
 		if row.has_meta(&"send"):
-			var send := row.get_meta(&"send") as Button
-			send.disabled = not (available or working)
-			send.tooltip_text = _send_tooltip()
+			_refresh_send(row.get_meta(&"send"), row.get_meta(&"index"))
 	_send_now.tooltip_text = I18n.t("Resume the queue: sends the next prompt") if available else I18n.t("A ready session is needed: open a new one or retry")
 
 
@@ -96,11 +98,12 @@ func _refresh() -> void:
 		label.tooltip_text = text
 		label.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_child(label)
-		var send := _small_button(I18n.t("Send"), _send_tooltip())
-		send.disabled = not (_send_available or _working)
+		var send := _small_button(I18n.t("Send"), "")
+		_refresh_send(send, i)
 		send.pressed.connect(func() -> void: send_item_now_requested.emit(i))
 		row.add_child(send)
 		row.set_meta(&"send", send)
+		row.set_meta(&"index", i)
 		var edit := _small_button(I18n.t("Edit"), I18n.t("Moves it back to the composer to change it"))
 		edit.pressed.connect(_on_edit.bind(i))
 		row.add_child(edit)
@@ -109,7 +112,17 @@ func _refresh() -> void:
 		row.add_child(remove)
 
 
-func _send_tooltip() -> String:
+func _refresh_send(send: Button, index: int) -> void:
+	if index >= _queue.size():  # filas viejas que todavía no se liberaron
+		return
+	var waits: bool = _working and needs_own_turn.is_valid() and needs_own_turn.call(str(_queue.items[index].text))
+	send.disabled = not (_send_available or _working) or (waits and index == 0)
+	send.tooltip_text = _send_tooltip(waits)
+
+
+func _send_tooltip(waits: bool) -> String:
+	if waits:
+		return I18n.t("Runs first when the current turn ends: a command needs a turn of its own, and this doesn't stop the agent")
 	if _working and _steerable:
 		return I18n.t("Sends it now: the agent gets it in the turn it is working on, without stopping")
 	if _working:

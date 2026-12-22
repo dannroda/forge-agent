@@ -444,7 +444,7 @@ func _ready() -> void:
 	composer_column.add_child(sticky)
 	_conversation.sticky_slot = sticky
 	_queue_view = PromptQueueView.new()
-	_queue_view.setup(_queue)
+	_queue_view.setup(_queue, func(text: String) -> bool: return SessionController.is_slash_command(text) or _is_plan_text(text))
 	_queue_view.harness_label_of = func(text: String) -> String: return _controller.prompt_label(text) if _controller else ""
 	_queue_view.edit_requested.connect(_composer.insert_text)
 	# Lo que sale de la cola sin mandarse deja de ser un prompt del harness (revisión de next2 #26).
@@ -2260,21 +2260,21 @@ func _start_plan(what: String, blocks: Array) -> void:
 	_controller.request_plan(what, blocks)
 
 
-## «Enviar ahora» de un prompt de la cola: pasa al frente y, si el agente está trabajando, se
-## cancela el turno; sale apenas el agente confirma la cancelación. El resto de la cola sigue después.
+## «Enviar ahora» de un prompt de la cola: pasa al frente y, si el agente trabaja, se cancela el turno y
+## sale apenas lo confirma. Un comando con / o un plan esperan a que el turno termine: no lo cortan.
 func _send_queued_now(index: int) -> void:
 	# Con steering, entra en el turno que corre sin cortarlo (m11-75).
-	if _model.is_busy() and index < _queue.size() and _controller.can_steer(str(_queue.items[index].text)) and not _is_plan_text(str(_queue.items[index].text)):
-		var item := _queue.discard_at(index)
-		_steer(str(item.text), item.blocks)
+	var text := str(_queue.items[index].text) if index < _queue.size() else ""
+	if _model.is_busy() and index < _queue.size() and _controller.can_steer(text) and not _is_plan_text(text):
+		_steer(text, _queue.discard_at(index).blocks)
 		return
 	_queue.move_to_front(index)
 	_queue.resume()
-	if _model.is_busy():
+	if not _model.is_busy():
+		_send_next_queued(true)
+	elif not _queue_view.needs_own_turn.call(text):
 		_set_queue_interrupt(QueueInterrupt.FOR_QUEUE)
 		_controller.cancel()
-	else:
-		_send_next_queued(true)
 
 
 ## Un mensaje de otra sesión (m7-44): entra en el turno que corre si el agente puede; si no, a la cola.

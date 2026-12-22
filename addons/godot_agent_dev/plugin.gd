@@ -1933,8 +1933,10 @@ func _run_queue_test(shot_path: String) -> void:
 		var rows: VBoxContainer = queue_view.get(&"_rows")
 		await get_tree().process_frame
 		var send_button: Button = rows.get_child(0).get_child(1) if rows.get_child_count() > 0 else null
-		if send_button == null or send_button.text != I18n.t("Send") or send_button.disabled:
-			failures.append("steering: la fila no ofrece «Enviar» con el agente trabajando")
+		if send_button == null or send_button.text != I18n.t("Send") or not send_button.disabled:
+			failures.append("steering: el comando ya es el primero y sale solo: su «Enviar» tendría que estar deshabilitado")
+		# Aunque se pida «Enviar», un comando espera: no corta el turno (lo mira steer_text, abajo).
+		queue_view.emit_signal(&"send_item_now_requested", 0)
 		deadline = Time.get_ticks_msec() + 20000
 		while (not bool(queue.call(&"is_empty")) or bool(model.call(&"is_busy"))) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
