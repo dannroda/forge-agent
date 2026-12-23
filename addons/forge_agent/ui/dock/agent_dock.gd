@@ -306,7 +306,7 @@ var _usage_poll_elapsed: float = 0.0
 const USAGE_POLL_DURING_TURN_S := 45.0
 ## Header de una fila (m12-14): el chip del agente con su estado (elige el perfil), el título, el
 ## historial, «+» (sesión o pestaña) y «⋯» (extensiones, ajustes, Remote Control, cerrar sesión).
-var _agent_chip: Button
+var _agent_chip: MenuButton
 ## Estado de la sesión (listo, trabajando, esperándote…) arriba del composer (m17-25).
 var _state_line: Label
 var _state_pulse: Tween
@@ -461,6 +461,8 @@ func _ready() -> void:
 	_state_line = Label.new()
 	_state_line.name = "StateLine"
 	_state_line.mouse_filter = Control.MOUSE_FILTER_PASS
+	# Se arma al pasar el mouse: el tick de la cuota no corre sin datos de cuota (m13-29).
+	_state_line.mouse_entered.connect(func() -> void: _state_line.tooltip_text = header_tooltip())
 	_state_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_state_line.clip_text = true
 	# Con clip_text el mínimo es ~0 y la fila (HFlowContainer) la dejaba en 1 px: «Trabajando…» no se veía.
@@ -632,29 +634,16 @@ func _build_header() -> void:
 	_profile_button.visible = false
 	_settings_button.visible = false
 	extensions.visible = false
-	# El punto de estado y «▾». Va en la fila del composer, plano como el modelo y el esfuerzo a su lado:
-	# arriba, con borde y junto al título, parecía una pestaña.
-	_agent_chip = Button.new()
+	# El selector de agente, en la pantalla sin sesión; con una abierta está en «⋯ → Agent ▸».
+	_agent_chip = MenuButton.new()
 	_agent_chip.name = "AgentChip"
-	_agent_chip.flat = true
-	_agent_chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_agent_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN  # mide lo que su texto
-	_agent_chip.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_agent_chip.add_theme_constant_override(&"h_separation", AgentTheme.px(6))
-	_agent_chip.pressed.connect(_show_agent_menu)
-	# El tooltip se arma al pasar el mouse: el tick de la cuota no corre sin datos de cuota (m13-29).
-	_agent_chip.mouse_entered.connect(func() -> void: _agent_chip.tooltip_text = header_tooltip())
+	_agent_chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_agent_chip.about_to_popup.connect(func() -> void: _fill_agent_menu(_agent_chip.get_popup()))
+	_empty_command.add_sibling(_agent_chip)
+	# Cada uno con su menú: en Wayland no se abre un menú que cuelga de otro cerrado.
 	_agent_menu = PopupMenu.new()
-	_agent_menu.id_pressed.connect(func(id: int) -> void:
-		if id == AgentMenu.MANAGE:
-			settings_requested.emit()
-		elif id == AgentMenu.ACCOUNT_OTHER:
-			_pick_account_folder()
-		elif id >= AgentMenu.ACCOUNT and id - AgentMenu.ACCOUNT < _menu_accounts.size():
-			_on_account_selected(str(_menu_accounts[id - AgentMenu.ACCOUNT].dir))
-		elif id >= 0 and id < _profiles.size():
-			_profile_button.select(id)
-			_on_profile_selected(id))
+	for menu: PopupMenu in [_agent_chip.get_popup(), _agent_menu]:
+		menu.id_pressed.connect(_on_agent_menu_pressed)
 	_new_menu = PopupMenu.new()
 	_new_menu.add_item(I18n.t("New session"), NEW_MENU_SESSION)
 	_new_menu.set_item_tooltip(0, I18n.t("Starts a new conversation in this tab."))
@@ -678,7 +667,7 @@ func _build_header() -> void:
 			new_tab_requested.emit(id == NEW_MENU_TAB_COPY))
 	_more_button = MenuButton.new()
 	_more_button.get_popup().add_child(_new_menu)  # submenú «New» de «⋯»
-	_more_button.get_popup().add_child(_agent_menu)  # y «Agent»: con el dock angosto el selector se esconde
+	_more_button.get_popup().add_child(_agent_menu)  # y «Agent»
 	_more_button.name = "MoreButton"
 	_more_button.flat = true
 	_more_button.text = "⋯"
@@ -770,15 +759,21 @@ func _build_remote_control() -> void:
 func _can_logout() -> bool:
 	return _model.supports_logout() and _controller.is_connected_to_agent()
 
-func _show_agent_menu() -> void:
-	_fill_agent_menu()
-	_agent_menu.reset_size()  # abajo, en la fila del composer: se abre hacia arriba
-	_agent_menu.popup(Rect2i(Vector2i(_agent_chip.get_screen_position() - Vector2(0, _agent_menu.get_contents_minimum_size().y)), Vector2i.ZERO))
+func _on_agent_menu_pressed(id: int) -> void:
+	if id == AgentMenu.MANAGE:
+		settings_requested.emit()
+	elif id == AgentMenu.ACCOUNT_OTHER:
+		_pick_account_folder()
+	elif id >= AgentMenu.ACCOUNT and id - AgentMenu.ACCOUNT < _menu_accounts.size():
+		_on_account_selected(str(_menu_accounts[id - AgentMenu.ACCOUNT].dir))
+	elif id >= 0 and id < _profiles.size():
+		_profile_button.select(id)
+		_on_profile_selected(id)
 
 
-func _fill_agent_menu() -> void:
+func _fill_agent_menu(menu: PopupMenu) -> void:
 	var active := selected_profile()
-	_menu_accounts = AgentMenu.fill(_agent_menu, _profiles, active, AgentAccounts.menu(active, _settings.accounts(AgentAccounts.variable_of(active))) if active else {})
+	_menu_accounts = AgentMenu.fill(menu, _profiles, active, AgentAccounts.menu(active, _settings.accounts(AgentAccounts.variable_of(active))) if active else {})
 
 ## El menú ⋯ (m12-59): primero lo de esta sesión, después la configuración del harness, cada parte
 ## con su título.
@@ -794,8 +789,11 @@ func _fill_more_menu() -> void:
 		popup.add_submenu_node_item(I18n.t("New"), _new_menu, MORE_NEW)
 		popup.set_item_icon(popup.item_count - 1, AgentTheme.icon(&"Add"))
 	if _agent_menu:
-		_fill_agent_menu()
+		_fill_agent_menu(_agent_menu)
 		popup.add_submenu_node_item(I18n.t("Agent"), _agent_menu, MORE_AGENT)
+		if _model.is_busy() or _model.state == SessionModel.SessionState.STARTING:
+			popup.set_item_disabled(popup.item_count - 1, true)
+			popup.set_item_tooltip(popup.item_count - 1, I18n.t("You can change the agent when the turn ends."))
 	popup.add_icon_item(AgentTheme.icon(&"Save"), I18n.t("Export session…"), MORE_EXPORT)
 	popup.set_item_tooltip(popup.item_count - 1, I18n.t("Saves this conversation as Markdown with its game captures, to share. You see a preview and choose what to take out first."))
 	popup.set_item_disabled(popup.item_count - 1, _model.entries().is_empty())
@@ -968,7 +966,6 @@ func _refresh_modes() -> void:
 # --- cuota del plan -------------------------------------------------------------------------------
 
 func _build_quota_ring() -> void:
-	_composer.add_status_control(_agent_chip, true)
 	_quota_ring = QuotaRing.new()
 	_quota_ring.setup(_controller.quota, _accent)
 	_quota_ring.refresh_requested.connect(func() -> void:
@@ -1023,8 +1020,7 @@ func _warn_quota_windows() -> void:
 func _on_quota_tick() -> void:
 	var quota := _controller.quota
 	_quota_ring.refresh()
-	if _agent_chip:
-		HoverTooltip.set_text(_agent_chip, header_tooltip())  # la antigüedad de cada estado corre
+	HoverTooltip.set_text(_state_line, header_tooltip())  # la antigüedad de cada estado corre
 	if quota.is_limited() and quota.seconds_until_retry() > 0:
 		_composer.set_locked("⏳ %s" % QuotaMonitor.format_duration(quota.seconds_until_retry()), I18n.t("Plan limit reached: you can send again when the window resets"))
 	else:
@@ -1186,19 +1182,6 @@ func _on_profile_selected(index: int) -> void:
 		_model.add_notice(I18n.t("The %s profile is used when you press \"New session\".") % _profiles[index].display_name)
 
 
-## El chip del agente (m12-14): el nombre en el color del texto y el estado en el punto y el borde.
-## La palabra del estado va en la línea de arriba del composer (m17-25).
-func _style_agent_chip(agent: String, color: Color) -> void:
-	if _waiting_for_user():
-		color = _accent
-	if agent.is_empty():  # sin agentes configurados
-		agent = I18n.t("No agent")
-	_agent_chip.text = agent + "  ▾"
-	_agent_chip.icon = AgentTheme.dot(color)
-	for item: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
-		_agent_chip.add_theme_color_override(item, AgentTheme.font_color())
-
-
 func _waiting_for_user() -> bool:
 	return not _model.pending_permissions.is_empty() or not _model.pending_elicitations.is_empty()
 
@@ -1231,7 +1214,7 @@ func _refresh_state_line(color: Color) -> void:
 	_state_line.visible = not text.is_empty()
 	_refresh_state_row()
 	_state_line.text = text
-	HoverTooltip.set_text(_state_line, HoverTooltip.text_of(_status_label))
+	HoverTooltip.set_text(_state_line, header_tooltip())
 	_state_line.add_theme_color_override(&"font_color", color)
 	_pulse_state_line(_model.state == SessionModel.SessionState.PROMPTING and not _waiting_for_user())
 	_refresh_subagents_button()
@@ -1543,7 +1526,6 @@ func header_tooltip() -> String:
 	var status_tooltip := HoverTooltip.text_of(_status_label)
 	if not status_tooltip.is_empty():
 		lines.append(status_tooltip)
-	lines.append(I18n.t("Click to choose the agent"))
 	return "\n".join(lines)
 
 
@@ -1607,9 +1589,6 @@ func _refresh_state() -> void:
 	HoverTooltip.set_text(_status_label, status_tooltip)
 	_status_label.add_theme_color_override(&"font_color", color)
 	_refresh_state_line(color)
-	if _agent_chip:
-		_style_agent_chip(name if profile else "", color)
-		HoverTooltip.set_text(_agent_chip, header_tooltip())
 	_composer.refresh_state()
 	_composer.set_screenshot_available(_model.session_id.is_empty() or _model.supports_image())
 	_refresh_title()
@@ -1653,6 +1632,11 @@ func _refresh_empty_state() -> void:
 		else I18n.t("The agent works on the project folder with its own tools, and with the Godot editor's tools when the editor is open on it. You can add others later in Settings → Agents.")
 	_empty_command.text = how if first_run else profile.display_name if profile else ""
 	_empty_command.tooltip_text = profile.command_line() if profile and not first_run else ""
+	_agent_chip.visible = profile != null and not _is_oneshot_active()  # el One-shot sigue con el suyo
+	_empty_command.visible = not _agent_chip.visible
+	if _agent_chip.visible:
+		_agent_chip.text = profile.label() + "  ▾"
+		_agent_chip.tooltip_text = profile.command_line() + "\n" + I18n.t("Click to choose the agent")
 	_empty_command.mouse_filter = Control.MOUSE_FILTER_PASS if not _empty_command.tooltip_text.is_empty() else Control.MOUSE_FILTER_IGNORE
 	for label: Label in [title, _empty_command]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if first_run else HORIZONTAL_ALIGNMENT_CENTER

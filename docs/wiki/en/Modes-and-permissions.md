@@ -221,7 +221,7 @@ With Claude Code, launching a subagent (its **Agent** tool) goes through the **S
 
 - **Subagents at once**, in the matrix of **Settings → Permissions**, caps how many run at the same time in each mode (0 = no limit). One more is rejected with a notice in the chat, and the agent is told why.
 - A subagent's card in the chat shows its prompt, the tools it runs and what it writes as it works, and its report at the end. One that runs in the background stays in progress until it ends, even after the tool call that launched it.
-- While the agent works, the agent selector under the text box counts the subagents running; its tooltip lists them.
+- While subagents run, a button next to the state line, above the text box, counts them; click it to pick one and see it in the chat.
 
 ### Messages between sessions
 

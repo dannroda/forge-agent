@@ -1,17 +1,13 @@
 @tool
 extends RefCounted
-## Cortar con «…» los selectores de la fila del composer cuando no entra (m12-52): el agente, el
+## Cortar con «…» los selectores de la fila del composer cuando no entra (m12-52): el
 ## modelo y el modo. Sin estado: el composer decide el nivel y cuánto mide cada uno.
 
 const AgentTheme := preload("../agent_theme.gd")
 
 
-## Con overrun el texto deja de contar en el mínimo del botón: solo en los últimos niveles. `button`
-## puede ser null (sin selector de agente, fuera del dock); `shown` false lo esconde.
-static func clip(button: Button, clipped: bool, clipped_min: float, shown := true) -> void:
-	if button == null:
-		return
-	button.visible = shown
+## Con overrun el texto deja de contar en el mínimo del botón: solo en los últimos niveles.
+static func clip(button: Button, clipped: bool, clipped_min: float) -> void:
 	button.clip_text = clipped
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if clipped else TextServer.OVERRUN_NO_TRIMMING
 	button.custom_minimum_size.x = AgentTheme.px(clipped_min) if clipped else 0.0

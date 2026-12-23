@@ -4,9 +4,14 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Changed
+
+- **The agent selector is on the "No session" screen**, no longer next to the model under the text box. With a session open, change it in **⋯ → Agent** once the turn has ended; it applies to the tab's next new session. The tooltip with the state of the session, the game and the account is now on the state line above the text box.
+
 ### Fixed
 
 - **The editor could crash while the agent added scripts with a `class_name`**: if it also changed a script open in the Script Editor while Godot registered the new classes, ForgeAgent reloaded that script right then and Godot crashed. Now it waits until Godot finishes.
+- **The agent selector didn't open on Wayland**: its menu belonged to the closed **⋯** menu, and Godot doesn't open a menu whose parent is closed there.
 
 ## [0.8.10] - 2026-12-23
 

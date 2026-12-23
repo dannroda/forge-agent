@@ -1,8 +1,7 @@
 @tool
 extends RefCounted
 ## El menú del agente de una pestaña: los agentes, las cuentas del elegido y «Manage agents…». Lo
-## abre el selector de agente de la fila del composer y también está en «⋯ → Agent ▸» (con el dock
-## angosto el selector se esconde). Qué hace cada ítem lo decide el dock.
+## abre el selector de la pantalla sin sesión y, con una abierta, «⋯ → Agent ▸». Qué hace cada ítem lo decide el dock.
 
 const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
 const AgentAccounts := preload("../../session/agents/agent_accounts.gd")

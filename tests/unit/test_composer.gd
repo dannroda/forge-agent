@@ -471,28 +471,17 @@ func test_chip_open_and_remove() -> void:
 	composer.free()
 
 
-## El selector de agente va en la fila y el ajuste de la fila lo esconde con el dock angosto: que
-## cambie su visibilidad no pide otro ajuste (con la señal conectada, el import del CI llenaba la cola
-## de mensajes y Godot se caía). Un indicador cualquiera, sí.
-func test_agent_button_visibility_does_not_refit() -> void:
+## Un indicador que aparece o se va cambia el ancho de la fila: pide el ajuste.
+func test_status_control_visibility_refits() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	var composer: VBoxContainer = Composer.new()
 	composer.call(&"setup", Color.ORANGE)
 	tree.root.add_child(composer)
 	await tree.process_frame
-	var agent := Button.new()
 	var status := Label.new()
-	composer.call(&"add_status_control", agent, true)
 	composer.call(&"add_status_control", status)
 	await tree.process_frame
-	assert_eq(composer.get(&"_agent_button"), agent, "queda como el selector de agente")
-	var row: Control = composer.get(&"_row")
-	var model_button: Control = composer.get(&"_model_button")
-	assert_eq(agent.get_index(), model_button.get_index() - 1, "a la izquierda del modelo")
-	assert_eq(row, agent.get_parent(), "en la fila de abajo")
 	composer.set(&"_fit_queued", false)
-	agent.visible = not agent.visible
-	assert_false(bool(composer.get(&"_fit_queued")), "esconder el agente no pide otro ajuste")
 	status.visible = not status.visible
-	assert_true(bool(composer.get(&"_fit_queued")), "un indicador sí")
+	assert_true(bool(composer.get(&"_fit_queued")), "pide otro ajuste")
 	composer.queue_free()

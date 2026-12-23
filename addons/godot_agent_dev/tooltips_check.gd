@@ -56,7 +56,6 @@ func run(tree: SceneTree, _plugin: Object, dock: Control, _shot_path: String) ->
 		["Detener", composer.get(&"_send_button")],
 		["plan", composer.get(&"_plan_button")],
 		["cuota", dock.get(&"_quota_ring")],
-		["chip del agente", dock.get(&"_agent_chip")],
 		["línea de estado", dock.get(&"_state_line")],
 	]
 	for target: Array in targets:

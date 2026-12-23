@@ -58,6 +58,19 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	if bar.get_tab_icon(1) != null:
 		failures.append("la segunda pestaña lleva un ícono")
 	await _save_shot(tree, tabs, "%s_two_tabs.png" % prefix)
+	# Sin sesión, el agente se elige en el medio de la pestaña. Su menú no puede colgar de otro cerrado:
+	# en Wayland no se abría.
+	var settings: Object = main_plugin.get(&"_settings")
+	var before: Array = settings.call(&"profiles")
+	var only_claude: Array[AgentProfile] = [AgentProfile.from_dict(AgentProfile.CLAUDE_CODE)]
+	settings.call(&"save_profiles", only_claude)
+	await _save_shot(tree, tabs, "%s_no_session.png" % prefix)
+	var agent_chip: MenuButton = second_dock.get(&"_agent_chip")
+	agent_chip.show_popup()
+	if not agent_chip.is_visible_in_tree() or not agent_chip.get_popup().visible or agent_chip.get_popup().item_count == 0 or agent_chip.get_window() != second_dock.get_window():
+		failures.append("sin sesión, el selector de agente no se ve o no abre su menú")
+	agent_chip.get_popup().hide()
+	settings.call(&"save_profiles", before)
 
 	# Las dos en Auto: escribir archivos se permite sin tarjeta.
 	(main_plugin.get(&"_model") as SessionModel).set_harness_mode(SessionModel.HarnessMode.AUTO)
@@ -150,7 +163,6 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 
 	# Cada pestaña con su cuenta de Claude Code: elegir otra en la segunda no cambia la de la primera,
 	# y lo que depende del agente (Extensiones, el adaptador) toma la de la pestaña activa.
-	var settings: Object = main_plugin.get(&"_settings")
 	var saved_profiles: Array = settings.call(&"profiles")
 	var saved_last: Variant = settings.call(&"get_value", "agents/last_profile", "")
 	var saved_account: Variant = settings.call(&"get_value", "agents/last_account", {})
@@ -182,8 +194,9 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	if tab_profile == null or not tab_profile.account_dir.is_empty():
 		failures.append("la primera pestaña da la cuenta de la segunda")
 	bar.current_tab = 1
-	second_dock.call(&"_show_agent_menu")
-	var menu: PopupMenu = second_dock.get(&"_agent_menu")
+	var chip: MenuButton = second_dock.get(&"_agent_chip")
+	var menu := chip.get_popup()
+	chip.about_to_popup.emit()
 	var texts: PackedStringArray = []
 	for i in menu.item_count:
 		texts.append(menu.get_item_text(i))
@@ -207,7 +220,7 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	second_profile = second_dock.call(&"selected_profile")
 	if second_profile == null or second_profile.resolved_env().get("GEMINI_HOME") != gemini_work or second_profile.resolved_env().has("CLAUDE_CONFIG_DIR"):
 		failures.append("Antigravity no lanza con su cuenta en GEMINI_HOME: %s" % [second_profile.resolved_env() if second_profile else {}])
-	second_dock.call(&"_show_agent_menu")
+	chip.about_to_popup.emit()
 	texts = []
 	for i in menu.item_count:
 		texts.append(menu.get_item_text(i))

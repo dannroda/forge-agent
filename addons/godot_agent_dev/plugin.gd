@@ -1332,17 +1332,22 @@ func _run_ui_test(scenario: String, shot_path: String) -> void:
 	if chips.has("file:res://project.godot") or chips.has("file:" + outside_md) or chips.keys().any(func(id: String) -> bool: return id.begins_with("image:")):
 		_finish(1, "los adjuntos siguieron después de enviar: %s" % [chips.keys()])
 		return
-	# El estado va en una línea arriba del composer, no en el chip del agente (m17-25).
+	# El estado va en una línea arriba del composer, no en el selector de agente (m17-25).
 	await get_tree().process_frame
 	var state_line: Label = dock.get(&"_state_line")
-	var chip: Button = dock.get(&"_agent_chip")
 	var composer_top: float = (dock.get(&"_composer") as Control).get_global_rect().position.y
-	if not state_line.is_visible_in_tree() or not state_line.text.contains(I18n.t("Working…")) or state_line.get_global_rect().end.y > composer_top + 1 or chip.text.contains("·"):
-		_finish(1, "la línea de estado no quedó arriba del composer: «%s» visible=%s, chip «%s»" % [state_line.text, state_line.is_visible_in_tree(), chip.text])
+	if not state_line.is_visible_in_tree() or not state_line.text.contains(I18n.t("Working…")) or state_line.get_global_rect().end.y > composer_top + 1:
+		_finish(1, "la línea de estado no quedó arriba del composer: «%s» visible=%s" % [state_line.text, state_line.is_visible_in_tree()])
 		return
 	if not shot_path.is_empty():
 		get_viewport().get_texture().get_image().save_png(shot_path.get_basename() + "_state.png")
-	if not await _check_header_tooltip(dock, chip, shot_path):
+	if not await _check_header_tooltip(dock, state_line, shot_path):
+		return
+	# Con un turno en curso no se cambia de agente, y el selector queda en la pantalla sin sesión.
+	dock.call(&"_fill_more_menu")
+	var more: PopupMenu = (dock.get(&"_more_button") as MenuButton).get_popup()
+	if not more.is_item_disabled(more.get_item_index(int(dock.get(&"MORE_AGENT")))) or (dock.get(&"_agent_chip") as Control).is_visible_in_tree():
+		_finish(1, "con un turno en curso se puede elegir el agente")
 		return
 	if scenario == "ui_markdown" and not await _check_machine_chips(dock, shot_path):
 		return
@@ -1429,27 +1434,27 @@ func _check_crash_card(dock: Control, model: Object, shot_path: String) -> void:
 	_finish(0 if failures.is_empty() else 1, "ui-test crash: %d fallas" % failures.size())
 
 
-## m13-29: el tooltip del chip del agente dice el estado de cada máquina con su antigüedad (la
+## m13-29: el tooltip de la línea de estado dice el estado de cada máquina con su antigüedad (la
 ## sesión trabajando, el juego de run_scene), leído al momento. Con captura, se abre de verdad.
-func _check_header_tooltip(dock: Control, chip: Button, shot_path: String) -> bool:
-	var tooltip := chip.tooltip_text
+func _check_header_tooltip(dock: Control, line: Label, shot_path: String) -> bool:
+	var tooltip := line.tooltip_text
 	var session_line := I18n.t("Session") + ": " + I18n.t("working")
 	var game_line := I18n.t("Game") + ": "
-	if not tooltip.begins_with(session_line) or not tooltip.contains(game_line) or not tooltip.contains(" s\n"):
+	if not tooltip.begins_with(session_line) or not tooltip.contains(game_line) or not tooltip.contains(" s"):
 		_finish(1, "el tooltip del encabezado no dice el estado de las máquinas: «%s»" % tooltip.replace("\n", " | "))
 		return false
 	if not shot_path.is_empty():
 		var hover := InputEventMouseMotion.new()
-		hover.position = chip.get_global_rect().get_center()
+		hover.position = line.get_global_rect().get_center()
 		hover.global_position = hover.position
-		chip.get_viewport().push_input(hover)
+		line.get_viewport().push_input(hover)
 		await get_tree().create_timer(1.5).timeout
-		if not _tooltip_open(chip.get_viewport()):
+		if not _tooltip_open(line.get_viewport()):
 			_finish(1, "el tooltip del encabezado no se abrió con el mouse encima")
 			return false
 		# El tooltip es una ventana aparte: la textura del editor no lo trae, se compone encima.
 		var shot := get_viewport().get_texture().get_image()
-		for window: Window in _tooltip_windows(chip.get_viewport()):
+		for window: Window in _tooltip_windows(line.get_viewport()):
 			var tip := window.get_texture().get_image()
 			tip.convert(shot.get_format())
 			shot.blit_rect(tip, Rect2i(Vector2i.ZERO, tip.get_size()), window.position - get_window().position)
@@ -1457,13 +1462,13 @@ func _check_header_tooltip(dock: Control, chip: Button, shot_path: String) -> bo
 		var away := InputEventMouseMotion.new()
 		away.position = Vector2(4, dock.get_global_rect().end.y - 4)
 		away.global_position = away.position
-		chip.get_viewport().push_input(away)
+		line.get_viewport().push_input(away)
 		await get_tree().create_timer(0.5).timeout
 	return true
 
 
 ## m12-47: con un juego en marcha, un chip junto al estado dice qué hace (sin pasar el mouse); sin
-## juego no hay chip. Corre un run manual (el debugger lo ve igual que run_scene) y lo para.
+## juego no hay line. Corre un run manual (el debugger lo ve igual que run_scene) y lo para.
 func _check_machine_chips(dock: Control, shot_path: String) -> bool:
 	var chips: Control = dock.get(&"_machine_chips")
 	var deadline := Time.get_ticks_msec() + 5000
