@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-23
+
 ### Fixed
 
 - **A `godot.execute` snippet that saved a scene could crash the editor**: saving a scene made Godot save and reload the snippet's own script while it was running. It also left `execute_N.gd` files in `addons/anvil_mcp/mcp/`, which you can delete.
