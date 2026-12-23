@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.11] - 2026-12-23
+
 ### Changed
 
 - **The agent selector is on the "No session" screen**, no longer next to the model under the text box. With a session open, change it in **⋯ → Agent** once the turn has ended; it applies to the tab's next new session. The tooltip with the state of the session, the game and the account is now on the state line above the text box.
