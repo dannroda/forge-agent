@@ -12,6 +12,7 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 - **Google Antigravity sessions acted as an outside agent when a `godot` MCP server was also in its own configuration**: Antigravity kept that one and renamed ForgeAgent's, so the tab's calls skipped its mode and permissions, its messages came from «external», and it could be locked out of the files it was editing itself. Now ForgeAgent's server goes in as `forge_godot`, the agent is told to use it, and AnvilMcp's own `godot` entry, if the agent calls it anyway, reaches the editor as that tab. You don't have to remove the entry.
 - **Send on a queued `/` command stopped the agent**: with `/remote-control`, `/compact` or a plan request waiting in the queue, **Send** cancelled the turn, although its tooltip said it wouldn't. Now it moves to the front and runs when the turn ends. Claude Code doesn't let Remote Control change while it works, so turning it on during a turn leaves it queued and it starts by itself afterwards.
+- **Closing Godot 4.7 right after opening or importing a project could crash it**: with a `git` command still running, the editor freed its callbacks after their script and aborted on exit (a Godot bug, fixed in 4.8). It also made `godot --import` fail now and then in CI.
 
 ## [0.8.8] - 2026-12-21
 
