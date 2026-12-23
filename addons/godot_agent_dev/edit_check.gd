@@ -479,6 +479,7 @@ func run_edit(tree: SceneTree) -> PackedStringArray:
 	DirAccess.remove_absolute(thumb)
 	await _call_text("save_scene", {})
 	_expect(not FileAccess.file_exists(thumb), "la tool save_scene guarda sin vista previa")
+	await _check_execute_saves()
 	await _check_hunk_guards()
 	await _check_scene_reject_reload()
 	await _check_tool_buttons()
@@ -488,6 +489,15 @@ func run_edit(tree: SceneTree) -> PackedStringArray:
 	await _check_read_function()
 	await _check_symbols()
 	return failures
+
+
+## Un snippet de execute que guarda escenas y sigue: el editor guardaba y recargaba el script del
+## snippet mientras corría, y se caía.
+func _check_execute_saves() -> void:
+	var out := await _call_text("execute", {"code": "var name = \"Saved\"\nfor i in 5:\n\tgodot.save_scene({})\n\tprint(name + str(i))\nprint(\"end\")"})
+	_expect(out.contains("Saved4") and out.contains("end"), "execute sigue después de save_scene · " + out)
+	var left := Array(DirAccess.get_files_at("res://addons/anvil_mcp/mcp")).filter(func(file: String) -> bool: return file.match("execute_*.gd"))
+	_expect(left.is_empty(), "execute no deja su script en disco (%s)" % [left])
 
 
 ## m11-77: editor_state dice qué muestra el Inspector: un nodo, o un sub-recurso y de dónde sale.
