@@ -41,13 +41,16 @@ var _poll_timer: Timer
 ## anidado. Un EditorProgress del scan (_update_script_classes) corre Main::iteration y los handlers
 ## de process_frame (la respuesta del agente) llegaban a update_file con el árbol a medio armar: crash.
 var _pending_fs: Dictionary = {}
+## Rutas de sync_path que llegaron en un frame anidado, para el frame de afuera: guardar un script
+## (_adopt_resource) hace que el editor llame a update_file en el momento, sin pasar por _pending_fs.
+var _pending_sync: Dictionary = {}
 ## process_frame que todavía no pasaron por _process: más de uno es un frame anidado (como Anvil, m13-43).
 var _open_frames: int = 0
 
 
 func _init() -> void:
-	# Después de los nodos del editor: el EditorFileSystem que abre un EditorProgress ya sumó su frame.
-	process_priority = 1000
+	# Después de los nodos del editor y del server MCP (1000): el que abre un EditorProgress ya sumó su frame.
+	process_priority = 1001
 
 
 func _enter_tree() -> void:
@@ -63,10 +66,19 @@ func _on_process_frame() -> void:
 
 
 func _process(_delta: float) -> void:
-	var nested := _open_frames > 1
-	_open_frames = _open_frames - 1 if nested else 0
-	if not nested and not _pending_fs.is_empty():
-		_flush_filesystem()
+	if not _in_nested_frame():
+		var paths := _pending_sync.keys()
+		_pending_sync.clear()
+		for res_path: String in paths:
+			sync_path(res_path)
+		if not _pending_fs.is_empty():
+			_flush_filesystem()
+	# Al final: lo de arriba también puede abrir un EditorProgress, y su frame es anidado.
+	_open_frames = maxi(0, _open_frames - 1)
+
+
+func _in_nested_frame() -> bool:
+	return _open_frames > 1
 
 
 func setup(log_sink: AgentLog) -> void:
@@ -117,6 +129,9 @@ func after_agent_write(abs_path: String, _old_text: String = "", _new_text: Stri
 
 
 func sync_path(res_path: String) -> void:
+	if _in_nested_frame():
+		_pending_sync[res_path] = true
+		return
 	if res_path.get_extension() in EDITOR_MANAGED_EXTENSIONS:
 		_log("warning: the agent modified %s (managed by the editor)" % res_path)
 	if res_path == PROJECT_FILE:
@@ -134,6 +149,8 @@ func sync_path(res_path: String) -> void:
 
 
 func _poll() -> void:
+	if _in_nested_frame():
+		return  # queda para el próximo tick
 	poll_open_scripts()
 	poll_open_scenes()
 	poll_project_file()

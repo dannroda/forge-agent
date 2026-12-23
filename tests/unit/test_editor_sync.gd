@@ -55,3 +55,15 @@ func test_filesystem_update_waits_out_nested_frames() -> void:
 	assert_eq(sync.get(&"_pending_fs").size(), 2, "en el frame anidado no se aplican")
 	assert_eq(sync.get(&"_open_frames"), 1, "y se descuenta el frame anidado")
 	sync.free()
+
+
+## Tampoco se sincroniza un script abierto: guardarlo hace que el editor llame a update_file ahí mismo.
+func test_sync_waits_out_nested_frames() -> void:
+	var sync := EditorSync.new()
+	sync.set(&"_open_frames", 2)
+	sync.sync_path("res://a.gd")
+	assert_eq(sync.get(&"_pending_sync").keys(), ["res://a.gd"], "espera al frame de afuera")
+	sync.call(&"_process", 0.0)
+	assert_eq(sync.get(&"_pending_sync").size(), 1, "en el frame anidado no se aplica")
+	assert_true(sync.get(&"_pending_fs").is_empty(), "ni toca el EditorFileSystem")
+	sync.free()

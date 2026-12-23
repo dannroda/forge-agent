@@ -467,6 +467,28 @@ func _run_sync_test() -> void:
 	await get_tree().create_timer(1.0).timeout
 	failures.append_array(_visible_dialogs("C"))
 
+	# D · el agente escribe un script abierto mientras el editor registra clases nuevas: el frame
+	# anidado del EditorProgress no puede guardar el script (llama a update_file y el editor se cae).
+	var nested := [0]
+	var on_frame := func() -> void:
+		if int(sync.get(&"_open_frames")) > 1:
+			nested[0] += 1
+			_write(SYNC_TARGET, agent_text.replace("var a := 2", "var a := %d" % (100 + nested[0])))
+			sync.call(&"after_agent_write", ProjectSettings.globalize_path(SYNC_TARGET))
+	get_tree().process_frame.connect(on_frame)
+	for i: int in 6:
+		_write("res://tests/tmp/sync_class_%d.gd" % i, "class_name SyncCheckClass%d\nextends Node\n" % i)
+	EditorInterface.get_resource_filesystem().scan()
+	await get_tree().create_timer(3.0).timeout
+	get_tree().process_frame.disconnect(on_frame)
+	if nested[0] == 0:
+		failures.append("D: no hubo ningún frame anidado, el caso no se probó")
+	elif not code_edit.text.contains("var a := %d" % (100 + nested[0])):
+		failures.append("D: lo escrito en el frame anidado no llegó al buffer")
+	for i: int in 6:
+		for suffix: String in ["", ".uid"]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("res://tests/tmp/sync_class_%d.gd%s" % [i, suffix]))
+
 	for failure: String in failures:
 		print("[sync-test] FALLA ", failure)
 	_finish(0 if failures.is_empty() else 1, "sync-test: %d fallas" % failures.size())

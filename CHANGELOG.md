@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Fixed
+
+- **The editor could crash while the agent added scripts with a `class_name`**: if it also changed a script open in the Script Editor while Godot registered the new classes, ForgeAgent reloaded that script right then and Godot crashed. Now it waits until Godot finishes.
+
 ## [0.8.10] - 2026-12-23
 
 ### Fixed
