@@ -4,6 +4,8 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+## [0.8.13] - 2026-12-24
+
 ### Changed
 
 - **Settings and Extensions are one window**: the sections of **Extensions** (plugins, marketplaces, MCP servers, skills, tools, recipes, modes…) are now under **Settings**, in the same list on the left and with the same look, and the search box finds them too. **⋯ → Settings and extensions…** opens it. The MCP servers you add there are saved with the window's **Save**, like the rest.
