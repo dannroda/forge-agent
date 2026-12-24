@@ -18,7 +18,7 @@ const AgentLog := preload("res://addons/anvil_mcp/common/core/agent_log.gd")
 const HarnessSettings := preload("core/harness_settings.gd")
 const AgentProfile := preload("core/agent_profile.gd")
 const SettingsDialog := preload("ui/settings/settings_dialog.gd")
-const ExtensionsWindow := preload("ui/extensions/extensions_window.gd")
+const ExtensionsPanel := preload("ui/extensions/extensions_panel.gd")
 const ClaudeExtensions := preload("extensions/claude_extensions.gd")
 const AgentAdapters := preload("session/agents/agent_adapters.gd")
 const AgentAdapter := preload("session/agents/agent_adapter.gd")
@@ -198,7 +198,8 @@ var _oneshot: OneShotRun
 ## La pestaña de sesión del run (m17-19): el One-shot corre en la suya, no en la primera.
 var _oneshot_tab_id: String = ""
 var _settings_dialog: SettingsDialog
-var _extensions_window: ExtensionsWindow
+## Las secciones de Extensiones, dentro de la ventana de Ajustes: se crea y se libera con ella.
+var _extensions: ExtensionsPanel
 var _main_screen: Control
 var _fs: FsHandler
 ## El oráculo de la segunda opinión (m11-28): sin pestaña, se arma con la primera pregunta.
@@ -385,8 +386,7 @@ func _enter_tree() -> void:
 		var settings := _get_settings_dialog()
 		settings.open()
 		settings.open_registry(query))
-	dock.extensions_requested.connect(func() -> void: _open_extensions())
-	dock.tools_requested.connect(func() -> void: _open_extensions(ExtensionsWindow.ExtensionsTab.TOOLS))
+	dock.extensions_requested.connect(func(tab: String) -> void: _open_extensions(ExtensionsPanel.ExtensionsTab[tab]))
 	dock.updates_requested.connect(_check_updates_from_dock)
 	dock.action_forwarded.connect(_on_dock_action)
 	dock.game_capture = _capture_game_for_dock
@@ -563,9 +563,7 @@ func _exit_tree() -> void:
 	if _settings_dialog:
 		_settings_dialog.queue_free()
 		_settings_dialog = null
-	if _extensions_window:
-		_extensions_window.queue_free()
-		_extensions_window = null
+	_extensions = null
 	_main_screen = null
 	_fs = null
 	_run_errors = null
@@ -817,7 +815,7 @@ func _on_dock_action(action: String, payload: Variant) -> void:
 	var path := str(payload.get("path", "")) if payload is Dictionary else ""
 	match action:
 		AgentDock.ACTION_VIEW_MEMORY:
-			_open_extensions(ExtensionsWindow.ExtensionsTab.MEMORY)
+			_open_extensions(ExtensionsPanel.ExtensionsTab.MEMORY)
 		SessionController.ACTION_REINSTALL_AGENT:
 			var settings := _get_settings_dialog()
 			settings.open()
@@ -1308,7 +1306,7 @@ func _oneshot_defaults() -> Dictionary:
 	}
 
 
-## «Guardar servidores» de Extensions → Servidores MCP (m12-58): los del usuario en EditorSettings, los
+## Los servidores de Extensiones → Servidores MCP (m12-58): los del usuario en EditorSettings, los
 ## del proyecto en su config; los escritos acá quedan aprobados en esta máquina (m11-31).
 func _save_mcp_servers(user: Array, project: Array, approve: PackedStringArray) -> String:
 	var before: Array = _project_config.mcp_servers
@@ -1326,10 +1324,10 @@ func _save_mcp_servers(user: Array, project: Array, approve: PackedStringArray) 
 
 ## «Cambiar carpeta…» de Extensions (m12-58): recetas, modos o tools del proyecto. Devuelve el error.
 func _set_project_folder(kind: String, path: String) -> String:
-	var property: String = {ExtensionsWindow.FOLDER_RECIPES: "recipes_dir", ExtensionsWindow.FOLDER_MODES: "modes_dir", ExtensionsWindow.FOLDER_PROJECT_TOOLS: "project_tools_dir"}.get(kind, "")
+	var property: String = {ExtensionsPanel.FOLDER_RECIPES: "recipes_dir", ExtensionsPanel.FOLDER_MODES: "modes_dir", ExtensionsPanel.FOLDER_PROJECT_TOOLS: "project_tools_dir"}.get(kind, "")
 	if property.is_empty() or _project_config == null:
 		return "Unknown folder: %s" % kind
-	var normalized := ProjectDirs.normalize(path) if kind == ExtensionsWindow.FOLDER_PROJECT_TOOLS else ProjectDirs.normalize(path)
+	var normalized := ProjectDirs.normalize(path) if kind == ExtensionsPanel.FOLDER_PROJECT_TOOLS else ProjectDirs.normalize(path)
 	if normalized.is_empty():
 		return I18n.t("«%s» can't be used: pick a visible folder inside the project, outside addons/forge_agent.") % path
 	var before: Variant = _project_config.get(property)
@@ -1400,13 +1398,8 @@ func _active_adapter() -> AgentAdapter:
 	return AgentAdapters.for_profile(profile.command, profile.args, profile.id) if profile else AgentAdapter.new()
 
 
-## El CLI corre con el entorno del agente de la pestaña activa (CLAUDE_CONFIG_DIR y demás), como el agente.
-func _open_extensions(tab: ExtensionsWindow.ExtensionsTab = ExtensionsWindow.ExtensionsTab.PLUGINS) -> void:
-	var profile := _tab_profile()
-	var window := _get_extensions_window()
-	window.extensions = ClaudeExtensions.new(EditorContext.project_path(), profile.resolved_env() if profile else {})
-	window.disabled_skills = _project_config.disabled_skills
-	window.open(tab)
+func _open_extensions(tab: ExtensionsPanel.ExtensionsTab = ExtensionsPanel.ExtensionsTab.PLUGINS) -> void:
+	_get_settings_dialog().open_extensions(tab)
 
 
 ## Busca un release nuevo (m7-38) y, si hay, muestra el aviso en el dock. Al abrir el editor
@@ -1536,61 +1529,63 @@ func _get_settings_dialog() -> SettingsDialog:
 			_completion.metrics.clear()
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.update_checker = _check_updates.bind(true)
+	_extensions = _new_extensions()
+	_settings_dialog.add_extensions(_extensions)
 	EditorInterface.get_base_control().add_child(_settings_dialog)
 	return _settings_dialog
 
 
-## Extensiones, igual que Ajustes: la primera vez que se abre (~20 ms).
-func _get_extensions_window() -> ExtensionsWindow:
-	if _extensions_window:
-		return _extensions_window
-	_extensions_window = ExtensionsWindow.new()
-	_extensions_window.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_extensions_window.addon_servers_provider = _external_mcp_servers
-	_extensions_window.tools_catalog_provider = func() -> Array[Dictionary]: return _anvil.catalog() if _anvil else ([] as Array[Dictionary])
-	_extensions_window.tools_policy_provider = func() -> PermissionPolicy: return PermissionPolicy.new(_project_config.permissions if _project_config else {})
-	_extensions_window.tools_compact_provider = func() -> bool: return _project_config != null and _project_config.compact_tools
-	_extensions_window.tools_approve = func(data: Dictionary) -> void:
+## Las secciones de Extensiones de la ventana de Ajustes.
+func _new_extensions() -> ExtensionsPanel:
+	var panel := ExtensionsPanel.new()
+	panel.name = "ExtensionsPanel"
+	# El CLI corre con el entorno del agente de la pestaña activa (CLAUDE_CONFIG_DIR y demás), como el agente.
+	panel.prepare = func() -> void:
+		var profile := _tab_profile()
+		panel.extensions = ClaudeExtensions.new(EditorContext.project_path(), profile.resolved_env() if profile else {})
+		panel.disabled_skills = _project_config.disabled_skills
+	panel.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	panel.addon_servers_provider = _external_mcp_servers
+	panel.tools_catalog_provider = func() -> Array[Dictionary]: return _anvil.catalog() if _anvil else ([] as Array[Dictionary])
+	panel.tools_policy_provider = func() -> PermissionPolicy: return PermissionPolicy.new(_project_config.permissions if _project_config else {})
+	panel.tools_compact_provider = func() -> bool: return _project_config != null and _project_config.compact_tools
+	panel.tools_approve = func(data: Dictionary) -> void:
 		var dock: Control = _tabs.dock(PRIMARY_SESSION) if _tabs else null
 		if is_instance_valid(dock):
 			(dock as AgentDock).confirm_on_machine(data)
-	_extensions_window.recipes_dir_provider = func() -> String: return Recipes.resolve_dir(_project_config.recipes_dir if _project_config else "")
-	_extensions_window.recipe_use_requested.connect(func(slug: String) -> void:
+	panel.recipes_dir_provider = func() -> String: return Recipes.resolve_dir(_project_config.recipes_dir if _project_config else "")
+	panel.recipe_use_requested.connect(func(slug: String) -> void:
 		var dock: Control = _tabs.dock(PRIMARY_SESSION) if _tabs else null
-		if is_instance_valid(dock):
-			_extensions_window.hide()
+		if is_instance_valid(dock) and _settings_dialog.leave():
 			(dock as AgentDock).open_recipe(slug))
-	_extensions_window.modes_dir_provider = _modes_dir
-	_extensions_window.project_tools_dir_provider = func() -> String: return ProjectDirs.resolve(_project_config.project_tools_dir if _project_config else "", ProjectDirs.PROJECT_TOOLS_DEFAULT)
-	_extensions_window.folder_setter = _set_project_folder
-	_extensions_window.mode_use_requested.connect(func(slug: String) -> void:
+	panel.modes_dir_provider = _modes_dir
+	panel.project_tools_dir_provider = func() -> String: return ProjectDirs.resolve(_project_config.project_tools_dir if _project_config else "", ProjectDirs.PROJECT_TOOLS_DEFAULT)
+	panel.folder_setter = _set_project_folder
+	panel.mode_use_requested.connect(func(slug: String) -> void:
 		var dock := _tabs.dock(_active_session_id()) as AgentDock if _tabs else null
-		if is_instance_valid(dock):
-			_extensions_window.hide()
+		if is_instance_valid(dock) and _settings_dialog.leave():
 			dock.load_project_modes()
 			if not dock.choose_project_mode(slug):
 				push_warning("Godot Agent: the mode «%s» can't be picked (does it have problems?)." % slug))
-	_extensions_window.asset_store = _asset_store()
-	_extensions_window.is_claude_provider = func() -> bool:
+	panel.asset_store = _asset_store()
+	panel.is_claude_provider = func() -> bool:
 		return _active_adapter().kind == ClaudeExtensions.AGENT_CLAUDE
-	_extensions_window.has_agent_provider = func() -> bool: return _tab_profile() != null
-	_extensions_window.agents_requested.connect(func() -> void:
-		_extensions_window.hide()
-		_get_settings_dialog().open(SettingsDialog.SettingsSection.AGENTS))
-	_extensions_window.agent_kind_provider = func() -> String:
+	panel.has_agent_provider = func() -> bool: return _tab_profile() != null
+	panel.agents_requested.connect(func() -> void:
+		_settings_dialog.show_section(SettingsDialog.SettingsSection.AGENTS))
+	panel.agent_kind_provider = func() -> String:
 		return _active_adapter().kind if _tab_profile() != null else ClaudeExtensions.AGENT_CLAUDE
-	_extensions_window.new_session_requested.connect(func() -> void:
+	panel.new_session_requested.connect(func() -> void:
 		var dock: Control = _tabs.dock(PRIMARY_SESSION) if _tabs else null
 		if is_instance_valid(dock):
 			(dock as AgentDock).new_session())
-	_extensions_window.disabled_skills_changed.connect(func(names: PackedStringArray) -> void:
+	panel.disabled_skills_changed.connect(func(names: PackedStringArray) -> void:
 		_project_config.disabled_skills = names
 		_save_project_config())
-	_extensions_window.mcp_servers_loader = func() -> Dictionary:
+	panel.mcp_servers_loader = func() -> Dictionary:
 		return {"user": _settings.mcp_servers(), "project": _project_config.mcp_servers, "is_approved": _settings.is_command_approved, "project_dir": ProjectSettings.globalize_path("res://")}
-	_extensions_window.mcp_servers_saver = _save_mcp_servers
-	EditorInterface.get_base_control().add_child(_extensions_window)
-	return _extensions_window
+	panel.mcp_servers_saver = _save_mcp_servers
+	return panel
 
 
 ## La config del proyecto se aplica en caliente; los settings de usuario llegan por settings_changed.
@@ -2191,8 +2186,7 @@ func _create_session_tab(copy: WorktreeSession = null, label: String = "", for_o
 	dock.settings_requested.connect(_open_settings)
 	dock.new_tab_requested.connect(_open_session_tab)
 	dock.issue_tab_requested.connect(_ask_issue.bind(id))
-	dock.extensions_requested.connect(func() -> void: _open_extensions())
-	dock.tools_requested.connect(func() -> void: _open_extensions(ExtensionsWindow.ExtensionsTab.TOOLS))
+	dock.extensions_requested.connect(func(tab: String) -> void: _open_extensions(ExtensionsPanel.ExtensionsTab[tab]))
 	dock.updates_requested.connect(_check_updates_from_dock)
 	dock.action_forwarded.connect(_on_dock_action)
 	dock.game_capture = _capture_game_for_dock

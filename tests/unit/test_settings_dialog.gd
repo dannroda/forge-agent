@@ -7,6 +7,7 @@ const ProjectConfig := preload("res://addons/forge_agent/config/project_config.g
 const AgentProfile := preload("res://addons/forge_agent/core/agent_profile.gd")
 const PermissionPolicy := preload("res://addons/forge_agent/session/permission_policy.gd")
 const SessionModel := preload("res://addons/forge_agent/session/session_model.gd")
+const ExtensionsPanel := preload("res://addons/forge_agent/ui/extensions/extensions_panel.gd")
 const SuggestedAgents := preload("res://addons/forge_agent/core/suggested_agents.gd")
 
 
@@ -370,4 +371,46 @@ func test_search() -> void:
 	(dialog.get(&"_search") as LineEdit).text = "zzzz-nada"
 	dialog.call(&"_load")  # lo que hace open() antes de mostrarse
 	assert_true((dialog.get(&"_search") as LineEdit).text.is_empty() and not nav.is_item_disabled(SettingsDialog.SettingsSection.AGENTS), "al reabrir, sin la búsqueda de antes")
+	dialog.free()
+
+
+## Las secciones de Extensiones van en la misma ventana, con el mismo Guardar.
+func test_extensions_in_the_same_window() -> void:
+	var dialog := _dialog()
+	var panel := ExtensionsPanel.new()
+	var stored: Array = []
+	panel.mcp_servers_loader = func() -> Dictionary: return {"user": stored.duplicate(true), "project": []}
+	panel.mcp_servers_saver = func(user: Array, project: Array, _approve: PackedStringArray) -> String:
+		stored.assign(user + project)
+		return ""
+	dialog.add_extensions(panel)
+	(panel.get(&"_addons_tab") as Object).set(&"is_plugin_enabled", func(_path: String) -> bool: return true)  # el editor no está en los tests
+	var nav: ItemList = dialog.get(&"_nav")
+	var tabs := panel.tabs()
+	assert_eq(nav.item_count, SettingsDialog.SECTION_LABELS.size() + 1 + tabs.get_tab_count(), "las secciones, un título y las pestañas")
+	assert_true(nav.is_item_disabled(SettingsDialog.SECTION_LABELS.size()), "el título no se elige")
+	assert_false(panel.visible, "abre en Ajustes")
+	assert_true(dialog.get_ok_button().visible, "con Guardar")
+	var mcp_row := SettingsDialog.SECTION_LABELS.size() + 1 + ExtensionsPanel.ExtensionsTab.MCP
+	nav.item_selected.emit(mcp_row)
+	# La pestaña la mira el check `sessions`: fuera del árbol, Godot 4.7 no aplica current_tab.
+	assert_true(panel.visible and nav.is_selected(mcp_row), "la fila muestra las secciones de Extensiones")
+	assert_true(not dialog.get_ok_button().visible and dialog.get_cancel_button().text == "Close", "sin cambios, solo Cerrar")
+
+	var editor: Node = panel.get(&"_mcp_editor")
+	editor.call(&"import_mcp_json", JSON.stringify({"mcpServers": {"blender": {"command": "uvx"}}}))
+	editor.call(&"_edit", 0)
+	dialog.call(&"_refresh_dirty")
+	assert_true(dialog.get_ok_button().visible and not nav.get_item_tooltip(mcp_row).is_empty(), "un servidor nuevo queda por guardar")
+	assert_false(dialog.leave(), "no se cierra perdiendo los cambios")
+	nav.item_selected.emit(SettingsDialog.SettingsSection.GENERAL)
+	assert_true(not panel.visible and not nav.get_item_tooltip(mcp_row).is_empty(), "en otra sección sigue marcado")
+	assert_eq(panel.save_mcp_servers(), "", "guarda")
+	assert_eq(stored.map(func(server: Dictionary) -> String: return server.name), ["blender"], "el servidor")
+	assert_eq(panel.unsaved_tab(), -1, "y ya no hay nada pendiente")
+	editor.call(&"_edit", 0)
+	assert_eq(panel.unsaved_tab(), -1, "abrir el formulario sin tocar nada no es un cambio")
+
+	dialog.filter_settings("recipes")
+	assert_true(not nav.is_item_disabled(SettingsDialog.SECTION_LABELS.size() + 1 + ExtensionsPanel.ExtensionsTab.RECIPES) and nav.is_item_disabled(mcp_row), "la búsqueda también encuentra las secciones de Extensiones")
 	dialog.free()

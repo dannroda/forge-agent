@@ -70,6 +70,12 @@ func run(tree: SceneTree, main_plugin: Object, dock: Control, prefix: String) ->
 	if not agent_chip.is_visible_in_tree() or not agent_chip.get_popup().visible or agent_chip.get_popup().item_count == 0 or agent_chip.get_window() != second_dock.get_window():
 		failures.append("sin sesión, el selector de agente no se ve o no abre su menú")
 	agent_chip.get_popup().hide()
+	var mcp_link: Button = second_dock.get(&"_mcp_link")
+	mcp_link.pressed.emit()
+	var extensions: Control = main_plugin.get(&"_extensions")
+	if not mcp_link.is_visible_in_tree() or extensions == null or not extensions.is_visible_in_tree() or (extensions.get(&"_tabs") as TabContainer).current_tab != 2:  # ExtensionsTab.MCP
+		failures.append("sin sesión, «MCP servers…» no se ve o no abre la lista de servidores")
+	extensions.get_window().hide()
 	settings.call(&"save_profiles", before)
 
 	# Las dos en Auto: escribir archivos se permite sin tarjeta.

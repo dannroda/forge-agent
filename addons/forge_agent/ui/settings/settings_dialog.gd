@@ -15,6 +15,9 @@ const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
 const AgentProfile := preload("../../core/agent_profile.gd")
 const SecretNames := preload("../../core/secret_names.gd")
 const AcpRegistryDialog := preload("acp_registry_dialog.gd")
+const ExtensionsUi := preload("../extensions/extensions_ui.gd")
+const SettingsFilter := preload("settings_filter.gd")
+const SettingsNav := preload("settings_nav.gd")
 const ApiProviderDialog := preload("api_provider_dialog.gd")
 const ProjectConfig := preload("../../config/project_config.gd")
 const PermissionPolicy := preload("../../session/permission_policy.gd")
@@ -86,13 +89,17 @@ var _second_opinion_id: String = ""
 var _forget_models: Array = []
 var _config: ProjectConfig
 
-var _nav: ItemList
+var _nav: SettingsNav
+var _pages_box: MarginContainer
+## El panel de Extensiones (ExtensionsPanel), sin tipo: la app aparte no puede cargarlo. Lee todo la
+## primera vez que se muestra con la ventana abierta.
+var _extensions: Control
+var _extensions_open := false
 var _pages: Array[Control] = []
 ## Lo que tenía cada sección al abrir (m12-26): la que cambió lleva «•» en la lista de la izquierda.
 var _baseline: PackedStringArray = []
 var _dirty_timer: Timer
 var _search: LineEdit
-var _dots: Array[Texture2D] = []
 ## Al pie, junto a Guardar (m21-17): qué secciones tienen cambios sin guardar.
 var _changes_label: Label
 var _error_label: Label
@@ -176,11 +183,13 @@ func _ready() -> void:
 func _build() -> void:
 	if _nav:
 		return
-	title = "Agent Harness · Settings"
+	title = I18n.t("Settings")
 	ok_button_text = I18n.t("Save")
 	cancel_button_text = I18n.t("Cancel")
 	dialog_hide_on_ok = false
-	min_size = Vector2i(AgentTheme.px(820), AgentTheme.px(560))
+	min_size = Vector2i(AgentTheme.px(820), AgentTheme.px(600))
+	# Las páginas se desplazan: que un texto con autowrap no agrande la ventana más allá de la pantalla.
+	wrap_controls = false
 	confirmed.connect(_on_save)
 	# Se arma suelto y se cuelga al final: armado dentro del árbol, cada nodo nuevo propagaba el tema
 	# y rehacía el layout (crear el diálogo tardaba más de medio segundo).
@@ -197,26 +206,13 @@ func _build() -> void:
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_theme_constant_override(&"separation", AgentTheme.px(12))
 	root.add_child(split)
-	_nav = ItemList.new()
-	_nav.custom_minimum_size.x = AgentTheme.px(200)
-	# Como en el diseño (m21-17): sin caja, la elegida con fondo, filas más altas.
-	_nav.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(0, 0, 0, 0.12), Color.TRANSPARENT, 10.0, 8.0))
-	_nav.add_theme_stylebox_override(&"selected", AgentTheme.panel(Color(1, 1, 1, 0.09), Color.TRANSPARENT, 8.0, 8.0))
-	_nav.add_theme_stylebox_override(&"selected_focus", AgentTheme.panel(Color(1, 1, 1, 0.11), Color.TRANSPARENT, 8.0, 8.0))
-	_nav.add_theme_stylebox_override(&"hovered", AgentTheme.panel(Color(1, 1, 1, 0.05), Color.TRANSPARENT, 8.0, 8.0))
-	_nav.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
-	_nav.add_theme_stylebox_override(&"cursor", StyleBoxEmpty.new())
-	_nav.add_theme_stylebox_override(&"cursor_unfocused", StyleBoxEmpty.new())
-	_nav.add_theme_constant_override(&"v_separation", AgentTheme.px(10))
-	_nav.add_theme_color_override(&"guide_color", Color.TRANSPARENT)
-	_nav.add_theme_constant_override(&"h_separation", AgentTheme.px(8))
-	for label: String in SECTION_LABELS:
-		_nav.add_item(I18n.t(label), _clean_dot())
+	_nav = SettingsNav.new()
+	_nav.setup(SECTION_LABELS, _settings.accent_color() if _settings else AgentTheme.WARNING)
 	_nav.item_selected.connect(_show_section)
 	split.add_child(_nav)
-	var pages := MarginContainer.new()
-	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	split.add_child(pages)
+	_pages_box = MarginContainer.new()
+	_pages_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.add_child(_pages_box)
 	for builder: Callable in [_build_general, _build_agents, _build_permissions, _build_after_turn, _build_oneshot, _build_completion, _build_advanced]:
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -227,7 +223,7 @@ func _build() -> void:
 		builder.call(page)
 		if builder != _build_agents and builder != _build_completion:
 			_into_cards(page)
-		pages.add_child(scroll)
+		_pages_box.add_child(scroll)
 		_pages.append(scroll)
 	_error_label = Label.new()
 	_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -306,30 +302,26 @@ func _snapshot_sections() -> void:
 func _restyle_accent() -> void:
 	var accent := _settings.accent_color() if _settings else AgentTheme.WARNING
 	AgentTheme.style_accent_button(get_ok_button(), accent, 8, 8)
-	_dots = [AgentTheme.dot(Color.TRANSPARENT, 7.0), AgentTheme.dot(accent, 7.0)]
-
-
-## El punto de una sección con cambios sin guardar (a la izquierda del nombre), o uno transparente del
-## mismo tamaño para que los nombres queden alineados.
-func _dirty_dot() -> Texture2D:
-	if _dots.is_empty():
-		_restyle_accent()
-	return _dots[1]
-
-
-func _clean_dot() -> Texture2D:
-	_dirty_dot()
-	return _dots[0]
+	_nav.set_accent(accent)
 
 
 func _refresh_dirty() -> void:
 	var dirty: PackedStringArray = []
 	for i in mini(_pages.size(), _baseline.size()):
 		var changed := section_state(i) != _baseline[i]
-		_nav.set_item_icon(i, _dirty_dot() if changed else _clean_dot())
-		_nav.set_item_tooltip(i, I18n.t("Changed: not saved yet") if changed else "")
+		_nav.mark(i, changed)
 		if changed:
 			dirty.append(I18n.t(SECTION_LABELS[i]))
+	if _extensions:
+		var tab := _unsaved_tab()
+		for i in range(_nav.index_of_tab(0), _nav.item_count):
+			_nav.mark(i, i == tab)
+		if tab >= 0:
+			dirty.append(_nav.get_item_text(tab))
+	# En Extensiones los cambios se aplican al toque: sin nada que guardar, alcanza con cerrar.
+	var only_close := _extensions != null and _extensions.visible and dirty.is_empty()
+	get_ok_button().visible = not only_close
+	get_cancel_button().text = I18n.t("Close") if only_close else I18n.t("Cancel")
 	if _changes_label:
 		_changes_label.text = "" if dirty.is_empty() else (I18n.t("Unsaved changes: %s") % ", ".join(dirty))
 
@@ -343,77 +335,17 @@ func filter_settings(query: String) -> int:
 	var first := -1
 	for i in _pages.size():
 		var page := (_pages[i] as ScrollContainer).get_child(0) as VBoxContainer
-		var found := _filter_box(page, needle)
+		var found := SettingsFilter.filter_box(page, needle)
 		_nav.set_item_disabled(i, not needle.is_empty() and found == 0)
 		if found > 0 and first < 0:
 			first = i
 		total += found
+	var first_tab := _nav.filter_tabs(needle)
+	if first < 0:
+		first = first_tab
 	if not needle.is_empty() and first >= 0 and _nav.is_item_disabled(_nav.get_selected_items()[0] if _nav.is_anything_selected() else 0):
 		_show_section(first)
 	return total
-
-
-## Filtra los hijos de `box`: una tarjeta se filtra por dentro; un título queda si su tarjeta quedó.
-## Solo oculta (y lo marca): lo que la lógica de cada sección tenía oculto sigue así, y al vaciar la
-## búsqueda vuelve lo que ocultó la búsqueda.
-func _filter_box(box: Container, needle: String) -> int:
-	var found := 0
-	var title: Control = null
-	for child: Node in box.get_children():
-		if not child is Control:
-			continue
-		var control := child as Control
-		var matches := 0
-		if control.has_meta(&"settings_title"):
-			title = control
-			_filter_hide(control, not needle.is_empty())
-			continue
-		if control.name.begins_with("Card") and control.get_child_count() > 0 and control.get_child(0) is Container:
-			matches = _filter_box(control.get_child(0) as Container, needle)
-		else:
-			matches = 1 if not needle.is_empty() and control.visible and _text_of(control).contains(needle) else 0
-			if control.has_meta(&"search_hidden") and not needle.is_empty():
-				matches = 1 if _text_of(control).contains(needle) else 0
-		_filter_hide(control, not needle.is_empty() and matches == 0)
-		if matches > 0 and title:
-			_filter_hide(title, false)
-		found += matches
-	return found
-
-
-func _filter_hide(control: Control, hide: bool) -> void:
-	if hide and (control.visible or control.has_meta(&"search_hidden")):
-		control.set_meta(&"search_hidden", true)
-		control.visible = false
-	elif not hide and control.has_meta(&"search_hidden"):
-		control.remove_meta(&"search_hidden")
-		control.visible = true
-
-
-## true si `item` y sus padres hasta `top` están visibles (un formulario oculto no cuenta).
-static func _shown_within(item: Node, top: Node) -> bool:
-	var at := item
-	while at != null:
-		if at is CanvasItem and not (at as CanvasItem).visible and not at.has_meta(&"search_hidden"):
-			return false
-		if at == top:
-			return true
-		at = at.get_parent()
-	return true
-
-
-## Todo el texto que se ve en `node` y adentro, en minúsculas.
-static func _text_of(node: Node) -> String:
-	var parts: PackedStringArray = []
-	for item: Node in [node] + node.find_children("*", "", true, false):
-		if not _shown_within(item, node):
-			continue
-		if item is Label or item is Button or item is LinkButton:
-			parts.append(str(item.get(&"text")))
-		elif item is OptionButton:
-			for i in (item as OptionButton).item_count:
-				parts.append((item as OptionButton).get_item_text(i))
-	return " ".join(parts).to_lower()
 
 
 ## El registro de ACP, encima de Ajustes (también para reinstalar un agente que falla, m12-13).
@@ -445,7 +377,51 @@ func open_api_providers() -> void:
 func open(section: SettingsSection = SettingsSection.GENERAL) -> void:
 	_load()
 	_show_section(section)
-	popup_centered_clamped(Vector2i(AgentTheme.px(880), AgentTheme.px(620)), 0.9)
+	popup_centered_clamped(Vector2i(AgentTheme.px(940), AgentTheme.px(720)), 0.9)
+	ExtensionsUi.refit_dialog(self)
+
+
+## Suma las secciones de Extensiones debajo de las de Ajustes.
+func add_extensions(panel: Control) -> void:
+	_build()
+	_extensions = panel
+	panel.visible = false
+	_pages_box.add_child(panel)
+	var tabs: TabContainer = panel.call(&"tabs")
+	_nav.add_tabs(I18n.t("Extensions"), tabs)
+	title = I18n.t("Settings and extensions")
+	panel.connect(&"titles_changed", _nav.sync_titles)
+	tabs.tab_changed.connect(func(tab: int) -> void:
+		if panel.visible:
+			_nav.select(_nav.index_of_tab(tab))
+			ExtensionsUi.refit_dialog(self))
+
+
+## Abre la ventana en la pestaña `tab` de Extensiones (ExtensionsTab).
+func open_extensions(tab: int) -> void:
+	open()
+	_show_section(_nav.index_of_tab(tab))
+
+
+## Otra sección con la ventana ya abierta, sin volver a cargar lo que se estaba editando.
+func show_section(section: SettingsSection) -> void:
+	_show_section(section)
+
+
+## Cierra para seguir en el dock. Con cambios sin guardar no cierra, lo dice y devuelve false.
+func leave() -> bool:
+	_refresh_dirty()
+	if not _changes_label.text.is_empty():
+		_error_label.text = I18n.t("Save or cancel your changes first.")
+		return false
+	hide()
+	return true
+
+
+## La fila de la sección de Extensiones con cambios sin guardar (Servidores MCP), o -1.
+func _unsaved_tab() -> int:
+	var tab: int = _extensions.call(&"unsaved_tab") if _extensions_open else -1
+	return _nav.index_of_tab(tab) if tab >= 0 else -1
 
 
 func _show_section(index: int) -> void:
@@ -454,6 +430,15 @@ func _show_section(index: int) -> void:
 		_pages[i].visible = i == index
 	if index == SettingsSection.ADVANCED:
 		_refresh_export()
+	if _extensions:
+		var tab := _nav.tab_of(index)
+		_extensions.visible = tab >= 0
+		if tab >= 0 and not _extensions_open:
+			_extensions_open = true
+			_extensions.call(&"open", tab)
+		elif tab >= 0:
+			(_extensions.call(&"tabs") as TabContainer).current_tab = tab
+		_refresh_dirty()
 
 
 # --- secciones -----------------------------------------------------------------------------------
@@ -915,6 +900,7 @@ func _build_export(page: VBoxContainer) -> void:
 
 func _load() -> void:
 	_build()
+	_extensions_open = false
 	_error_label.text = ""
 	_restyle_accent()
 	# Cada vez desde cero: una búsqueda de la vez anterior dejaba la sección pedida vacía o apagada.
@@ -1005,6 +991,18 @@ func subagent_limits() -> Dictionary:
 	return limits
 
 
+## Lo pendiente de Extensiones (los servidores MCP), con el mismo Guardar. false si no se pudo.
+func _save_extensions() -> bool:
+	var row := _unsaved_tab()
+	if row < 0:
+		return true
+	_error_label.text = _extensions.call(&"save_mcp_servers")
+	if _error_label.text.is_empty():
+		return true
+	_show_section(row)
+	return false
+
+
 func _on_save() -> void:
 	if _profile_form.visible:
 		_apply_profile_form()
@@ -1012,6 +1010,8 @@ func _on_save() -> void:
 	_error_label.text = error.message if not error.is_empty() else ""
 	if not error.is_empty():
 		_show_section(error.section)
+		return
+	if not _save_extensions():
 		return
 	var before: Dictionary = {}
 	for property: String in CONFIG_PROPERTIES:

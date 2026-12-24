@@ -1,20 +1,20 @@
 @tool
 extends RefCounted
-## Piezas de UI de la ventana Extensions y sus pestañas: tarjetas, secciones y textos.
+## Piezas de UI de las secciones de Extensiones: tarjetas, títulos y textos, con el aspecto de Ajustes.
 
 const AgentTheme := preload("../agent_theme.gd")
 
 
 static func card() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.1), 6, 8))
+	panel.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(1, 1, 1, 0.035), Color(1, 1, 1, 0.1), 10, 10))
 	return panel
 
 
 static func section(text: String) -> Label:
 	var label := Label.new()
 	label.text = text.to_upper()
-	label.add_theme_font_size_override(&"font_size", AgentTheme.px(11))
+	label.add_theme_font_size_override(&"font_size", AgentTheme.px(12))
 	label.add_theme_color_override(&"font_color", AgentTheme.MUTED)
 	return label
 
@@ -48,10 +48,8 @@ static func icon_button(icon_name: StringName, tooltip: String, action: Callable
 static func tab_page(tab_name: String) -> VBoxContainer:
 	var margin := MarginContainer.new()
 	margin.name = tab_name
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, AgentTheme.px(6))
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override(&"separation", AgentTheme.px(6))
+	page.add_theme_constant_override(&"separation", AgentTheme.px(8))
 	margin.add_child(page)
 	return page
 

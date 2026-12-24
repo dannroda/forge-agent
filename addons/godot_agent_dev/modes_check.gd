@@ -222,10 +222,11 @@ func _next_card() -> PermissionRequest:
 
 
 func _check_extensions(plugin: Object) -> void:
-	var window: Object = plugin.call(&"_get_extensions_window")
-	var saved: Callable = window.get(&"modes_dir_provider")
-	window.set(&"modes_dir_provider", func() -> String: return WORK_DIR + "/modes")
-	var tab: Object = window.get(&"_modes_tab")
+	plugin.call(&"_get_settings_dialog")
+	var panel: Object = plugin.get(&"_extensions")
+	var saved: Callable = panel.get(&"modes_dir_provider")
+	panel.set(&"modes_dir_provider", func() -> String: return WORK_DIR + "/modes")
+	var tab: Object = panel.get(&"_modes_tab")
 	tab.call(&"refresh")
 	_expect(int(tab.call(&"mode_count")) == 2, "Extensiones › Modes lista los dos modos · %d" % int(tab.call(&"mode_count")))
 	_model.set_harness_mode(SessionModel.HarnessMode.ASK)
@@ -233,7 +234,7 @@ func _check_extensions(plugin: Object) -> void:
 	_expect(_model.project_mode.get("name") == "Levels" and _model.harness_mode == SessionModel.HarnessMode.AUTO, "«Use» pone el modo en el dock")
 	_model.set_project_mode({})
 	_model.set_harness_mode(SessionModel.HarnessMode.BUILD)
-	window.set(&"modes_dir_provider", saved)
+	panel.set(&"modes_dir_provider", saved)
 	tab.call(&"refresh")
 
 

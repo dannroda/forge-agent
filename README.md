@@ -20,7 +20,7 @@
 - build, test and install a project's GDExtension (godot-cpp or gdext): new builds are tested in a separate headless Godot, so a crash doesn't take the editor down, and are loaded with an editor restart under a crash supervisor that rolls back a build that crashes on start. Tested on Linux; Windows and macOS are not verified yet;
 - use the MCP servers of other programs (Blender, a database…), set up in Settings with their own permissions;
 - find, install and enable Godot addons from the [Asset Store](https://store.godotengine.org) (the agent can suggest them too);
-- manage Claude Code's plugins, marketplaces, MCP servers and skills from the **Extensions** window, with Godot skills one click away, and share a skill with every agent (Google Antigravity, Codex…) in one click;
+- manage Claude Code's plugins, marketplaces, MCP servers and skills from the **Extensions** sections of the settings window, with Godot skills one click away, and share a skill with every agent (Google Antigravity, Codex…) in one click;
 - start from a GitHub issue: a new tab works on it in a separate copy of the project, and when you close it you can push, open a pull request and have the agent keep fixing it (failing checks, conflicts, review comments) until it can be merged. It never merges;
 - try variants in parallel ("three versions of the jump"): each one works in its own tab and copy of the project, and the project's saved regressions judge them;
 - review a turn's changes one at a time with **Keep** and **Reject**, or comment on any line and send the comments to the agent; mention `@changes`, `@commit:<sha>` or `@terminal:<id>` to give it the uncommitted diff, a commit or a terminal's output;

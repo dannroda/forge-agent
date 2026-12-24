@@ -4,7 +4,7 @@ extends "test_case.gd"
 const ClaudeExtensions := preload("res://addons/forge_agent/extensions/claude_extensions.gd")
 const ClaudeCli := preload("res://addons/forge_agent/extensions/claude_cli.gd")
 const TomlLite := preload("res://addons/forge_agent/extensions/toml_lite.gd")
-const ExtensionsWindow := preload("res://addons/forge_agent/ui/extensions/extensions_window.gd")
+const ExtensionsPanel := preload("res://addons/forge_agent/ui/extensions/extensions_panel.gd")
 const InstructionsTab := preload("res://addons/forge_agent/ui/extensions/instructions_tab.gd")
 const AgentDock := preload("res://addons/forge_agent/ui/dock/agent_dock.gd")
 
@@ -141,25 +141,25 @@ func test_cli_wraps_cwd() -> void:
 		assert_eq(launch[1], PackedStringArray(["-c", "cd \"$1\" && shift && exec \"$@\"", "sh", "/tmp/proyecto", "/usr/bin/claude", "mcp", "list"]), "cwd y argumentos sin pasar por el shell")
 
 
-func test_window_builds_offline() -> void:
-	var window := ExtensionsWindow.new()
-	window.call(&"_build")
-	window.set(&"_installed", [{"id": "design@dir", "scope": "user", "enabled": true, "mcpServers": {"slack": {}}}])
-	window.set(&"_mcp", ClaudeExtensions.parse_mcp_list(MCP_LIST))
-	window.addon_servers_provider = func() -> Array: return [{"name": "db", "enabled": true}]
-	window.call(&"_rebuild_all")
-	var tabs: TabContainer = window.get(&"_tabs")
+func test_panel_builds_offline() -> void:
+	var panel := ExtensionsPanel.new()
+	panel.call(&"_build")
+	panel.set(&"_installed", [{"id": "design@dir", "scope": "user", "enabled": true, "mcpServers": {"slack": {}}}])
+	panel.set(&"_mcp", ClaudeExtensions.parse_mcp_list(MCP_LIST))
+	panel.addon_servers_provider = func() -> Array: return [{"name": "db", "enabled": true}]
+	panel.call(&"_rebuild_all")
+	var tabs: TabContainer = panel.get(&"_tabs")
 	assert_eq(tabs.get_tab_count(), 10, "diez pestañas (con Instructions, Tools, Memory, Recipes y Modes)")
-	assert_eq(tabs.get_tab_title(9), "Modes (0)", "la de modos del proyecto (m11-39), al final")
+	assert_eq(tabs.get_tab_title(9), "Modes", "la de modos del proyecto (m11-39), al final")
 	assert_eq(tabs.get_tab_title(7), "Memory", "la de memoria (m11-36), al final")
 	assert_eq(tabs.get_tab_title(3), "Skills", "la de skills")
 	assert_eq(tabs.get_tab_title(4), "Project addons", "la de los addons del proyecto")
 	assert_eq(tabs.get_tab_title(0), "Plugins (1)", "cuenta en el título")
-	var mcp_box: VBoxContainer = window.get(&"_mcp_box")
+	var mcp_box: VBoxContainer = panel.get(&"_mcp_box")
 	var sections := mcp_box.get_children().filter(func(child: Node) -> bool: return child is Label).map(func(label: Label) -> String: return label.text)
 	assert_eq(sections, ["THIS ADDON (1)", "CLAUDE.AI (1)", "FROM PLUGINS (3)", "OTHER (2)"], "grupos de MCP en orden")
-	assert_eq(window.call(&"_plugin_server_status", "design@dir", "slack"), "needs_auth", "el chip del plugin toma el estado de su server")
-	window.free()
+	assert_eq(panel.call(&"_plugin_server_status", "design@dir", "slack"), "needs_auth", "el chip del plugin toma el estado de su server")
+	panel.free()
 
 
 func test_configured_mcp_server_origin() -> void:

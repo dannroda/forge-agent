@@ -1,11 +1,13 @@
 @tool
-extends AcceptDialog
-## Ventana Extensions (m7-37), desde el header del dock: plugins y marketplaces de Claude Code,
+extends VBoxContainer
+## Las secciones de Extensiones de la ventana de Ajustes (m7-37): plugins y marketplaces de Claude Code,
 ## todos los MCP servers que ve el agente con su estado, las skills (m7-36, SkillsTab) y los addons
 ## de Godot del proyecto y del Asset Store (m7-39, GodotAddonsTab). Los cambios se aplican al toque por el CLI
 ## (ClaudeExtensions); los de plugins valen desde la próxima sesión, y la franja de arriba lo dice
 ## con un botón para abrir una.
 
+## Los títulos de las pestañas llevan la cuenta: cambian al cargar.
+signal titles_changed
 ## «Nueva sesión» de la franja: los plugins se cargan al abrir la sesión.
 signal new_session_requested
 ## Las skills apagadas en el proyecto cambiaron (la pestaña Skills).
@@ -63,6 +65,8 @@ const SCOPE_LABELS: Dictionary = {
 }
 
 var extensions: ClaudeExtensions
+## () -> void: pone `extensions` y `disabled_skills` del agente activo antes de leer todo.
+var prepare: Callable
 ## () -> Array: los MCP servers de terceros del addon (Settings), para la pestaña MCP.
 var addon_servers_provider: Callable
 ## () -> bool: el perfil activo es Claude Code (plugins y marketplaces son de Claude Code).
@@ -97,11 +101,10 @@ var mcp_servers_loader: Callable
 ## (user: Array, project: Array, approve: PackedStringArray) -> String: los guarda; el error, o "".
 var mcp_servers_saver: Callable
 var _mcp_editor: McpServersPage
-var _mcp_save_status: Label
+## Cómo estaban los servidores al cargarlos, para saber si hay algo sin guardar.
+var _mcp_baseline := ""
 
 var _tabs: TabContainer
-## Las secciones a la izquierda, como en Ajustes: seis pestañas no entraban en la ventana (m12-04).
-var _nav: ItemList
 var _banner: PanelContainer
 var _status: Label
 var _plugin_search: LineEdit
@@ -144,14 +147,7 @@ func _exit_tree() -> void:
 func _build() -> void:
 	if _tabs:
 		return
-	title = I18n.t("Extensions")
-	ok_button_text = I18n.t("Close")
-	min_size = Vector2i(AgentTheme.px(720), AgentTheme.px(600))
-	# Las listas se desplazan: que un texto con autowrap no agrande la ventana más allá de la pantalla.
-	wrap_controls = false
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override(&"separation", AgentTheme.px(6))
-	add_child(root)
+	add_theme_constant_override(&"separation", AgentTheme.px(6))
 	_banner = PanelContainer.new()
 	_banner.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(AgentTheme.WARNING, 0.12), Color(AgentTheme.WARNING, 0.5), 6, 8))
 	_banner.visible = false
@@ -168,21 +164,12 @@ func _build() -> void:
 		_banner.visible = false
 		new_session_requested.emit())
 	banner_row.add_child(restart)
-	root.add_child(_banner)
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(split)
-	_nav = ItemList.new()
-	_nav.custom_minimum_size.x = AgentTheme.px(170)
-	_nav.item_selected.connect(func(index: int) -> void: _tabs.current_tab = index)
-	split.add_child(_nav)
+	add_child(_banner)
 	_tabs = TabContainer.new()
 	_tabs.tabs_visible = false
-	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Cada pestaña se mide la primera vez que se muestra: acomodar de nuevo al cambiar.
+	_tabs.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.tab_changed.connect(func(tab: int) -> void:
-		if tab < _nav.item_count:  # al agregar la primera pestaña la lista todavía está vacía
-			_nav.select(tab)
 		if tab == ExtensionsTab.MEMORY and _memory_tab:
 			_refresh_memory()
 		if tab == ExtensionsTab.RECIPES and _recipes_tab:
@@ -190,9 +177,8 @@ func _build() -> void:
 			_update_tab_titles()
 		if tab == ExtensionsTab.MODES and _modes_tab:
 			_modes_tab.refresh()
-			_update_tab_titles()
-		ExtensionsUi.refit_dialog(self))
-	split.add_child(_tabs)
+			_update_tab_titles())
+	add_child(_tabs)
 	_tabs.add_child(_build_plugins_tab())
 	_tabs.add_child(_build_markets_tab())
 	_tabs.add_child(_build_mcp_tab())
@@ -238,7 +224,8 @@ func _build() -> void:
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_color_override(&"font_color", AgentTheme.MUTED)
-	root.add_child(_status)
+	add_child(_status)
+	_set_status("", AgentTheme.MUTED)
 	_confirm = ConfirmationDialog.new()
 	_confirm.cancel_button_text = I18n.t("Cancel")
 	_confirm.confirmed.connect(func() -> void:
@@ -253,15 +240,24 @@ func _set_folder(path: String, kind: String) -> String:
 	return str(folder_setter.call(kind, path)) if folder_setter.is_valid() else ""
 
 
-## Abre la ventana y vuelve a leer todo (el estado de los MCP tarda unos segundos).
+func tabs() -> TabContainer:
+	_build()
+	return _tabs
+
+
+## Muestra `tab` y vuelve a leer todo (el estado de los MCP tarda unos segundos).
 func open(tab: ExtensionsTab = ExtensionsTab.PLUGINS) -> void:
 	_build()
+	if prepare.is_valid():
+		prepare.call()
 	_load_mcp_editor()
 	_tabs.current_tab = tab
-	_nav.select(tab)
-	popup_centered_clamped(Vector2i(AgentTheme.px(820), AgentTheme.px(760)), 0.9)
-	ExtensionsUi.refit_dialog(self)
 	refresh()
+
+
+## La pestaña con algo para guardar con el botón de la ventana, o -1. El resto se aplica al toque.
+func unsaved_tab() -> int:
+	return ExtensionsTab.MCP if _mcp_editor.state() != _mcp_baseline else -1
 
 
 func refresh() -> void:
@@ -347,31 +343,18 @@ func _build_mcp_tab() -> Control:
 	reload.tooltip_text = I18n.t("Check the servers again")
 	reload.pressed.connect(func() -> void: _load_mcp())
 	bar.add_child(reload)
-	_mcp_box = ExtensionsUi.scroll_list(page)
+	# Una sola lista que se desplaza: con dos, cada una mostraba un par de servidores.
+	var box := ExtensionsUi.scroll_list(page)
+	_mcp_box = VBoxContainer.new()
+	_mcp_box.add_theme_constant_override(&"separation", AgentTheme.px(6))
+	box.add_child(_mcp_box)
 	var hint := ExtensionsUi.muted(I18n.t("In a session, /mcp in the chat reconnects or turns off a server (/mcp reconnect <name>, /mcp disable <name>)."))
-	page.add_child(hint)
-	page.add_child(HSeparator.new())
-	# Los servidores que agrega el addon se editan acá (m12-58): antes había otra sección «Servidores
-	# MCP» en Ajustes y este botón mandaba allá.
-	var editor_box := ExtensionsUi.scroll_list(page)
+	box.add_child(hint)
+	# Los servidores que agrega el addon se editan acá (m12-58) y se guardan con el botón de la ventana.
 	_mcp_editor = McpServersPage.new()
 	_mcp_editor.name = "McpServersEditor"
-	editor_box.add_child(_mcp_editor)
-	var save_bar := HBoxContainer.new()
-	page.add_child(save_bar)
-	_mcp_save_status = ExtensionsUi.muted("")
-	_mcp_save_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_bar.add_child(_mcp_save_status)
-	var discard := Button.new()
-	discard.text = I18n.t("Discard changes")
-	discard.pressed.connect(_load_mcp_editor)
-	save_bar.add_child(discard)
-	var save := Button.new()
-	save.name = "SaveMcpServers"
-	save.text = I18n.t("Save servers")
-	save.tooltip_text = I18n.t("They apply from the next session.")
-	save.pressed.connect(save_mcp_servers)
-	save_bar.add_child(save)
+	box.add_child(_mcp_editor)
+	_mcp_baseline = _mcp_editor.state()
 	return page.get_parent()
 
 
@@ -380,20 +363,17 @@ func _load_mcp_editor() -> void:
 		return
 	var data: Dictionary = mcp_servers_loader.call()
 	_mcp_editor.load_from(data.get("user", []), data.get("project", []), data.get("is_approved", Callable()), str(data.get("project_dir", "")))
-	_mcp_save_status.text = ""
+	_mcp_baseline = _mcp_editor.state()
 
 
-## «Guardar servidores» (m12-58): valida y guarda; devuelve el error, o "".
+## Los servidores MCP del addon (m12-58): valida y guarda; devuelve el error, o "".
 func save_mcp_servers() -> String:
 	_mcp_editor.apply_pending()
 	var error := _mcp_editor.validate()
 	if error.is_empty() and mcp_servers_saver.is_valid():
 		error = str(mcp_servers_saver.call(_mcp_editor.user_servers(), _mcp_editor.project_servers(), _mcp_editor.keys_to_approve()))
-	_mcp_save_status.add_theme_color_override(&"font_color", AgentTheme.ERROR if not error.is_empty() else AgentTheme.MUTED)
-	_mcp_save_status.text = error if not error.is_empty() else I18n.t("Saved. They apply from the next session.")
 	if error.is_empty():
 		_load_mcp_editor()
-		_mcp_save_status.text = I18n.t("Saved. They apply from the next session.")
 		_rebuild_mcp()
 	return error
 
@@ -718,6 +698,7 @@ func _ask(text: String, ok_text: String, action: Callable) -> void:
 
 func _set_status(text: String, color: Color) -> void:
 	_status.text = text
+	_status.visible = not text.is_empty()
 	_status.add_theme_color_override(&"font_color", color)
 
 
@@ -765,23 +746,18 @@ func _plugin_server_status(plugin_id: String, server: String) -> String:
 func _update_tab_titles() -> void:
 	if not _tabs:
 		return
-	_tabs.set_tab_title(ExtensionsTab.PLUGINS, I18n.t("Plugins (%d)") % _installed.size())
-	_tabs.set_tab_title(ExtensionsTab.MARKETPLACES, I18n.t("Marketplaces (%d)") % _markets.size())
+	# Sin la cuenta en cero: hasta que se abre una sección de Extensiones no se leyó nada.
+	_tabs.set_tab_title(ExtensionsTab.PLUGINS, (I18n.t("Plugins (%d)") % _installed.size()).trim_suffix(" (0)"))
+	_tabs.set_tab_title(ExtensionsTab.MARKETPLACES, (I18n.t("Marketplaces (%d)") % _markets.size()).trim_suffix(" (0)"))
 	_tabs.set_tab_title(ExtensionsTab.MCP, I18n.t("MCP servers"))
 	_tabs.set_tab_title(ExtensionsTab.SKILLS, I18n.t("Skills"))
 	_tabs.set_tab_title(ExtensionsTab.GODOT_ADDONS, I18n.t("Project addons"))
 	_tabs.set_tab_title(ExtensionsTab.INSTRUCTIONS, I18n.t("Instructions"))
-	_tabs.set_tab_title(ExtensionsTab.TOOLS, I18n.t("Tools (%d)") % _tools_tab.tool_count())
+	_tabs.set_tab_title(ExtensionsTab.TOOLS, (I18n.t("Tools (%d)") % _tools_tab.tool_count()).trim_suffix(" (0)"))
 	_tabs.set_tab_title(ExtensionsTab.MEMORY, I18n.t("Memory"))
-	_tabs.set_tab_title(ExtensionsTab.RECIPES, I18n.t("Recipes (%d)") % (_recipes_tab.recipe_count() if _recipes_tab else 0))
-	_tabs.set_tab_title(ExtensionsTab.MODES, I18n.t("Modes (%d)") % (_modes_tab.mode_count() if _modes_tab else 0))
-	if _nav.item_count != _tabs.get_tab_count():
-		_nav.clear()
-		for i in _tabs.get_tab_count():
-			_nav.add_item("")
-	for i in _tabs.get_tab_count():
-		_nav.set_item_text(i, _tabs.get_tab_title(i))
-	_nav.select(_tabs.current_tab)
+	_tabs.set_tab_title(ExtensionsTab.RECIPES, (I18n.t("Recipes (%d)") % (_recipes_tab.recipe_count() if _recipes_tab else 0)).trim_suffix(" (0)"))
+	_tabs.set_tab_title(ExtensionsTab.MODES, (I18n.t("Modes (%d)") % (_modes_tab.mode_count() if _modes_tab else 0)).trim_suffix(" (0)"))
+	titles_changed.emit()
 
 
 func _chip(text: String, status: String) -> Control:
@@ -801,7 +777,7 @@ func _chip(text: String, status: String) -> Control:
 func _status_badge(status: String) -> Control:
 	var badge := PanelContainer.new()
 	var color := _status_color(status)
-	badge.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(color, 0.85), Color.TRANSPARENT, 4, 4))
+	badge.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(color, 0.14), Color.TRANSPARENT, 6, 6))
 	var label := Label.new()
 	match status:
 		"addon_on":
@@ -811,7 +787,7 @@ func _status_badge(status: String) -> Control:
 		_:
 			label.text = I18n.t(STATUS_LABELS.get(status, STATUS_LABELS[ClaudeExtensions.MCP_UNKNOWN]))
 	label.add_theme_font_size_override(&"font_size", AgentTheme.px(12))
-	label.add_theme_color_override(&"font_color", Color("#1d1d1d"))
+	label.add_theme_color_override(&"font_color", color)
 	badge.add_child(label)
 	badge.mouse_filter = Control.MOUSE_FILTER_PASS
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER

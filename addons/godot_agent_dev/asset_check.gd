@@ -21,23 +21,16 @@ var _tree: SceneTree
 func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 	_tree = tree
 	var failures: PackedStringArray = []
-	var button: Button = dock.get_node("Header").get_node_or_null("ExtensionsButton")
-	if button == null:
-		return ["el header no tiene el botón de Extensions"]
-	button.pressed.emit()
+	dock.emit_signal(&"extensions_requested", "GODOT_ADDONS")
 	await tree.create_timer(0.5).timeout
-	var window: AcceptDialog = null
-	for node: Node in EditorInterface.get_base_control().get_children():
-		if node is AcceptDialog and node.get(&"_addons_tab") != null:
-			window = node
-	if window == null or not window.visible:
-		return ["el botón no abrió Extensions"]
-	var tabs: TabContainer = window.get(&"_tabs")
-	var tab: Control = window.get(&"_addons_tab")
-	tabs.current_tab = tab.get_index()
+	var panel := EditorInterface.get_base_control().find_child("ExtensionsPanel", true, false) as Control
+	if panel == null or not panel.is_visible_in_tree():
+		return ["no se abrió Extensiones"]
+	var window := panel.get_window() as AcceptDialog
+	var tab: Control = panel.get(&"_addons_tab")
 	# La búsqueda está detrás de «Buscar en el Asset Store…» (m12-31): la primera vez trae los más relevantes.
 	tab.call(&"show_search")
-	if not await _until(func() -> bool: return not tab.get(&"_searching") and tab.get(&"_searched")):
+	if not await _until(func() -> bool: return int(tab.get(&"_search_state")) > 1):
 		return ["la búsqueda inicial no terminó"]
 	if not str(tab.get(&"_error")).is_empty():
 		return ["la búsqueda inicial falló: %s" % tab.get(&"_error")]
@@ -45,7 +38,7 @@ func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 		failures.append("la búsqueda inicial no trajo assets")
 	(tab.get(&"_query") as LineEdit).text = QUERY
 	tab.call(&"search", 1)
-	await _until(func() -> bool: return not tab.get(&"_searching"))
+	await _until(func() -> bool: return int(tab.get(&"_search_state")) > 1)
 	var asset: Dictionary = {}
 	for item: Dictionary in tab.get(&"_assets"):
 		if item.id == ASSET_ID:
@@ -59,7 +52,7 @@ func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 	tab.call(&"_prepare_install", asset)
 	var dialog: ConfirmationDialog = tab.get(&"_dialog")
 	if not await _until(func() -> bool: return dialog.visible):
-		return failures + PackedStringArray(["el diálogo de instalación no apareció (%s)" % (window.get(&"_status") as Label).text])
+		return failures + PackedStringArray(["el diálogo de instalación no apareció (%s)" % (panel.get(&"_status") as Label).text])
 	var plan: Dictionary = (tab.get(&"_pending") as Dictionary).plan
 	if plan.plugins.is_empty():
 		failures.append("el plan no tiene plugins: %s" % [plan])
@@ -68,7 +61,7 @@ func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 	await tree.create_timer(0.3).timeout
 	dialog.get_texture().get_image().save_png("%s_dialog.png" % prefix)
 	dialog.get_ok_button().pressed.emit()
-	var status: Label = window.get(&"_status")
+	var status: Label = panel.get(&"_status")
 	if not await _until(func() -> bool: return status.text.contains("installed") or status.text.contains("failed")):
 		return failures + PackedStringArray(["la instalación no terminó (%s)" % status.text])
 	var plugin_cfg: String = plan.plugins[0] if not plan.plugins.is_empty() else ""
@@ -82,18 +75,19 @@ func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 		failures.append("el resultado del store no dice que ya está instalado")
 	window.hide()
 	failures.append_array(await _check_tools(plugin_cfg))
-	failures.append_array(await _check_update(window, tab, plugin_cfg, prefix))
+	failures.append_array(await _check_update(panel, tab, plugin_cfg, prefix))
 	return failures
 
 
 ## Una versión vieja anotada: la pestaña la detecta, Actualizar reemplaza la carpeta, borra lo viejo
 ## y deja el plugin activo.
-func _check_update(window: AcceptDialog, tab: Control, plugin_cfg: String, prefix: String) -> PackedStringArray:
+func _check_update(panel: Control, tab: Control, plugin_cfg: String, prefix: String) -> PackedStringArray:
 	var failures: PackedStringArray = []
 	var manifest := AssetStore.read_manifest(AssetStore.MANIFEST_PATH)
 	if not manifest.has(ASSET_ID):
 		return ["la instalación no quedó anotada en %s" % AssetStore.MANIFEST_PATH]
 	var latest := str(manifest[ASSET_ID].version)
+	var window := panel.get_window()
 	var stale := plugin_cfg.get_base_dir().path_join("removed_in_new_version.gd")
 	var file := FileAccess.open(stale, FileAccess.WRITE)
 	file.store_string("extends Node\n")
@@ -103,7 +97,7 @@ func _check_update(window: AcceptDialog, tab: Control, plugin_cfg: String, prefi
 	AssetStore.write_manifest(AssetStore.MANIFEST_PATH, manifest)
 	window.popup_centered()
 	tab.call(&"check_updates")
-	if not await _until(func() -> bool: return not tab.get(&"_checking")):
+	if not await _until(func() -> bool: return int(tab.get(&"_check_state")) > 1):
 		return ["la búsqueda de actualizaciones no terminó"]
 	var folder := plugin_cfg.get_base_dir().get_file()
 	var update: Dictionary = (tab.get(&"_updates") as Dictionary).get(folder, {})
@@ -120,7 +114,7 @@ func _check_update(window: AcceptDialog, tab: Control, plugin_cfg: String, prefi
 		failures.append("el diálogo no dice qué reemplaza y qué borra: %s" % text)
 	dialog.get_texture().get_image().save_png("%s_update_dialog.png" % prefix)
 	dialog.get_ok_button().pressed.emit()
-	var status: Label = window.get(&"_status")
+	var status: Label = panel.get(&"_status")
 	if not await _until(func() -> bool: return status.text.contains("updated") or status.text.contains("failed")):
 		return failures + PackedStringArray(["la actualización no terminó (%s)" % status.text])
 	if not status.text.contains("updated"):

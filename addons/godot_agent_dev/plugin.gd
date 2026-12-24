@@ -2094,7 +2094,7 @@ func _run_settings_shots(prefix: String) -> void:
 		_finish(1, "los settings actuales no validan: %s" % dialog.call(&"validate"))
 		return
 	var nav: ItemList = dialog.get(&"_nav")
-	for i in nav.item_count:
+	for i in 7:  # SettingsSection; las de Extensiones, en --godot-agent-extensions-shots
 		nav.select(i)
 		nav.item_selected.emit(i)
 		await get_tree().create_timer(0.4).timeout
@@ -2115,23 +2115,25 @@ func _run_settings_shots(prefix: String) -> void:
 	var user_settings: Object = dialog.get(&"_settings")
 	var approved_before: Dictionary = (user_settings.call(&"get_value", "security/approved_commands", {}) as Dictionary).duplicate()
 	var main_plugin := _find_by_script(MAIN_PLUGIN_SCRIPT)
-	var window: Window = main_plugin.call(&"_get_extensions_window")
-	window.call(&"open", 2)  # ExtensionsTab.MCP
+	main_plugin.call(&"_open_extensions", 2)  # ExtensionsTab.MCP
 	await get_tree().create_timer(0.4).timeout
-	var mcp_page: Object = window.get(&"_mcp_editor")
+	var panel: Object = main_plugin.get(&"_extensions")
+	var mcp_page: Object = panel.get(&"_mcp_editor")
 	mcp_page.call(&"import_mcp_json", JSON.stringify({"mcpServers": {"blender": {"command": "uvx", "args": ["blender-mcp"], "env": {"BLENDER_TOKEN": "$BLENDER_TOKEN"}}}}))
 	mcp_page.call(&"_edit", 0)
 	await get_tree().create_timer(0.4).timeout
-	window.get_texture().get_image().save_png("%s_mcp_servers.png" % prefix)
+	dialog.get_texture().get_image().save_png("%s_mcp_servers.png" % prefix)
 	# m13-31: importado de .mcp.json no queda aprobado; «Allow on this machine» sí (se borra al final:
 	# estos checks usan los EditorSettings del usuario).
 	var blender: Dictionary = (mcp_page.get(&"_servers") as Array).filter(func(e: Dictionary) -> bool: return e.name == "blender")[0]
 	var held_before_save: bool = mcp_page.call(&"needs_approval", blender)
 	blender["_allow"] = true
 	var blender_key: String = ExternalMcpServers.approval_key(ProjectSettings.globalize_path("res://"), blender)
-	var mcp_save_error: String = window.call(&"save_mcp_servers")
+	dialog.call(&"_on_save")  # un solo Guardar para toda la ventana
+	var mcp_save_error: String = (dialog.get(&"_error_label") as Label).text
+	if dialog.visible and mcp_save_error.is_empty():
+		mcp_save_error = "la ventana no se cerró"
 	var approved_by_save: bool = user_settings.call(&"is_command_approved", blender_key)
-	window.hide()
 	dialog.call(&"open", 2)  # SettingsSection.PERMISSIONS: vuelve a leer la config con el server
 	await get_tree().create_timer(0.4).timeout
 	# m11-31: la lista de checks con uno que vino en el archivo sin aprobar y un preset agregado. Se
@@ -2192,7 +2194,7 @@ func _run_settings_shots(prefix: String) -> void:
 	if not mcp_ok or names != PackedStringArray(["blender"]) or not saved_text.contains("blender-mcp"):
 		_finish(1, "settings: el server MCP no quedó guardado o permitido (oneshot=%s, nombres=%s)" % [mcp_ok, names])
 		return
-	_finish(0, "settings: %d secciones, guardar aplica la matriz y los servers MCP" % nav.item_count)
+	_finish(0, "settings: 7 secciones, guardar aplica la matriz y los servers MCP")
 
 
 func _run_extensions_shots(prefix: String) -> void:
@@ -2202,47 +2204,38 @@ func _run_extensions_shots(prefix: String) -> void:
 	if dock == null:
 		_finish(1, "no se encontró el dock")
 		return
-	var button: Button = null
-	for child: Node in dock.get_node("Header").get_children():
-		if child is Button and child.name == &"ExtensionsButton":
-			button = child
-	if button == null:
-		_finish(1, "extensions: el header no tiene el botón")
-		return
-	button.pressed.emit()
+	dock.emit_signal(&"extensions_requested", "PLUGINS")
 	await get_tree().create_timer(0.5).timeout
-	var window: Window = null
-	for node: Node in EditorInterface.get_base_control().get_children():
-		if node is AcceptDialog and node.has_method(&"refresh") and node.get(&"_mcp_box") != null:
-			window = node
-	if window == null or not window.visible:
-		_finish(1, "extensions: el botón no abrió la ventana")
+	var panel := EditorInterface.get_base_control().find_child("ExtensionsPanel", true, false) as Control
+	if panel == null or not panel.is_visible_in_tree():
+		_finish(1, "extensions: no se abrió la ventana")
 		return
+	var window := panel.get_window()
 	var deadline := Time.get_ticks_msec() + 150000
-	while not (window.get(&"_loading") as Dictionary).is_empty() and Time.get_ticks_msec() < deadline:
+	while not (panel.get(&"_loading") as Dictionary).is_empty() and Time.get_ticks_msec() < deadline:
 		await get_tree().create_timer(0.5).timeout
-	if not (window.get(&"_loading") as Dictionary).is_empty():
-		_finish(1, "extensions: no terminó de cargar (%s)" % [window.get(&"_loading")])
+	if not (panel.get(&"_loading") as Dictionary).is_empty():
+		_finish(1, "extensions: no terminó de cargar (%s)" % [panel.get(&"_loading")])
 		return
-	var tabs: TabContainer = window.get(&"_tabs")
+	var tabs: TabContainer = panel.get(&"_tabs")
 	for i in tabs.get_tab_count():
 		tabs.current_tab = i
 		await get_tree().create_timer(0.5).timeout
 		window.get_texture().get_image().save_png("%s_%d.png" % [prefix, i])
-	(window.get(&"_plugin_search") as LineEdit).text = "godot"
-	(window.get(&"_plugin_search") as LineEdit).text_changed.emit("godot")
+	(panel.get(&"_plugin_search") as LineEdit).text = "godot"
+	(panel.get(&"_plugin_search") as LineEdit).text_changed.emit("godot")
 	tabs.current_tab = 0
 	await get_tree().create_timer(0.5).timeout
 	window.get_texture().get_image().save_png("%s_search.png" % prefix)
-	var installed: Array = window.get(&"_installed")
-	var available: Array = window.get(&"_available")
-	var mcp: Array = window.get(&"_mcp")
-	var errors := [window.get(&"_plugins_error"), window.get(&"_markets_error"), window.get(&"_mcp_error")].filter(func(text: String) -> bool: return not text.is_empty())
+	var installed: Array = panel.get(&"_installed")
+	var available: Array = panel.get(&"_available")
+	var mcp: Array = panel.get(&"_mcp")
+	var errors := [panel.get(&"_plugins_error"), panel.get(&"_markets_error"), panel.get(&"_mcp_error")].filter(func(text: String) -> bool: return not text.is_empty())
 	window.hide()
 	if not errors.is_empty():
 		_finish(1, "extensions: errores %s" % [errors])
 		return
-	_finish(0, "extensions: %d instalados, %d disponibles, %d marketplaces, %d MCP servers" % [installed.size(), available.size(), (window.get(&"_markets") as Array).size(), mcp.size()])
+	_finish(0, "extensions: %d instalados, %d disponibles, %d marketplaces, %d MCP servers" % [installed.size(), available.size(), (panel.get(&"_markets") as Array).size(), mcp.size()])
 
 
 func _run_docs_shots(dir: String) -> void:

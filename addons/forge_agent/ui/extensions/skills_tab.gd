@@ -143,14 +143,6 @@ func _build_dialogs() -> void:
 		if _confirm_action.is_valid():
 			_confirm_action.call())
 	add_child(_confirm)
-	_file_dialog = FileDialog.new()
-	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_ANY
-	_file_dialog.title = I18n.t("Import a skill folder or zip")
-	_file_dialog.filters = PackedStringArray(["*.zip"])
-	_file_dialog.file_selected.connect(_import)
-	_file_dialog.dir_selected.connect(_import)
-	add_child(_file_dialog)
 
 
 ## Vuelve a leer las skills del disco.
@@ -336,6 +328,16 @@ func _create_skill() -> void:
 
 
 func _open_import() -> void:
+	if _file_dialog == null:
+		_file_dialog = FileDialog.new()
+		_file_dialog.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS  # sus botones son de Godot, no de I18n
+		_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_ANY
+		_file_dialog.title = I18n.t("Import a skill folder or zip")
+		_file_dialog.filters = PackedStringArray(["*.zip"])
+		_file_dialog.file_selected.connect(_import)
+		_file_dialog.dir_selected.connect(_import)
+		add_child(_file_dialog)
 	_file_dialog.popup_centered_ratio(0.6)
 
 

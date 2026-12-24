@@ -16,10 +16,8 @@ signal issue_tab_requested
 ## Con esta pestaña trabajando (o con el One-shot en ella), «Nueva sesión» y el historial abren la
 ## sesión en otra pestaña con el mismo agente y cuenta (m17-17). `session_id` vacío: una nueva.
 signal open_elsewhere_requested(session_id: String)
-## Abrir la ventana Extensions: plugins, marketplaces y MCP servers (m7-37).
-signal extensions_requested
-## Abrir la lista de tools del agente (Extensiones › Tools, m12-46).
-signal tools_requested
+## Abrir las secciones de Extensiones de la ventana de Ajustes (m7-37) en `tab`, el nombre de una ExtensionsTab.
+signal extensions_requested(tab: String)
 ## «Buscar actualizaciones» del menú ⋯ (m12-59): la misma búsqueda que el botón de Ajustes.
 signal updates_requested
 ## Clic en el contador de cambios del turno (m11-34): ver lo que cambió hasta ahora.
@@ -80,7 +78,6 @@ const ProjectConfig := preload("../../config/project_config.gd")
 const CHIP_RECIPE := "recipe"
 const RECIPE_COMMAND := "/recipe"
 const RECIPE_MODES := {"build": SessionModel.HarnessMode.BUILD, "auto": SessionModel.HarnessMode.AUTO, "ask": SessionModel.HarnessMode.ASK}
-const MORE_EXTENSIONS := 0
 const MORE_SETTINGS := 1
 const MORE_REMOTE := 2
 const MORE_LOGOUT := 3
@@ -93,6 +90,7 @@ const MORE_SEPARATE_WINDOW := 9
 const MORE_SESSION_CHANGES := 10
 const MORE_NEW := 11  # el submenú «New ▸»
 const MORE_AGENT := 12  # y «Agent ▸»
+const MORE_MCP := 13
 ## Conectando más de esto, la línea de estado explica que la primera vez se descarga el agente.
 const CONNECTING_HINT_AFTER_S := 4
 ## «Trabajando…» en naranja, como el indicador de un agente en la terminal.
@@ -344,6 +342,7 @@ var _history_items: Array[Dictionary] = []
 @onready var _body: VBoxContainer = %Body
 @onready var _empty_state: VBoxContainer = %EmptyState
 @onready var _empty_command: Label = %EmptyCommand
+@onready var _mcp_link: Button = %McpLink
 @onready var _start_button: Button = %StartButton
 ## Sin sesión (m12-59): qué hace el harness, el modo elegido y cómo empezar, entre el agente y el botón.
 var _empty_hint: Label
@@ -614,32 +613,23 @@ func _build_header() -> void:
 	_history_delete_menu.id_pressed.connect(_on_history_delete_selected)
 	_history_menu.add_child(_history_delete_menu)
 	_history_button.pressed.connect(show_history_menu)
-	var extensions := Button.new()
-	extensions.name = "ExtensionsButton"
-	extensions.flat = true
-	# EditorPlugin (un enchufe) llena el cuadro como los otros íconos del header; AssetLib se veía diminuto.
-	extensions.icon = AgentTheme.icon(&"EditorPlugin")
-	if extensions.icon == null:
-		extensions.text = "⧉"
-	extensions.tooltip_text = I18n.t("Extensions: plugins, marketplaces and MCP servers")
-	extensions.pressed.connect(func() -> void: extensions_requested.emit())
-	_settings_button.add_sibling(extensions)
-	_settings_button.get_parent().move_child(extensions, _settings_button.get_index())
 	_settings_button.icon = AgentTheme.icon(&"Tools")
 	_settings_button.pressed.connect(func() -> void: settings_requested.emit())
 	_profile_button.item_selected.connect(_on_profile_selected)
 	_title_label.add_theme_color_override(&"font_color", AgentTheme.MUTED)
-	# Una fila (m12-14): ajustes y extensiones van al «⋯»; el selector de perfil, al chip del agente.
+	# Una fila (m12-14): los ajustes van al «⋯»; el selector de perfil, al chip del agente.
 	# Los botones viejos quedan ocultos (los usan los checks del dev plugin).
 	_profile_button.visible = false
 	_settings_button.visible = false
-	extensions.visible = false
 	# El selector de agente, en la pantalla sin sesión; con una abierta está en «⋯ → Agent ▸».
 	_agent_chip = MenuButton.new()
 	_agent_chip.name = "AgentChip"
-	_agent_chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	AgentTheme.style_selector(_agent_chip, _accent)
 	_agent_chip.about_to_popup.connect(func() -> void: _fill_agent_menu(_agent_chip.get_popup()))
 	_empty_command.add_sibling(_agent_chip)
+	_mcp_link.text = I18n.t("MCP servers…")
+	_mcp_link.tooltip_text = I18n.t("The MCP servers the agent has, with their status. You can add others there.")
+	_mcp_link.pressed.connect(func() -> void: extensions_requested.emit("MCP"))
 	# Cada uno con su menú: en Wayland no se abre un menú que cuelga de otro cerrado.
 	_agent_menu = PopupMenu.new()
 	for menu: PopupMenu in [_agent_chip.get_popup(), _agent_menu]:
@@ -816,11 +806,11 @@ func _fill_more_menu() -> void:
 	if AgentTheme.has_editor():
 		popup.add_icon_item(AgentTheme.icon(&"ExternalLink"), I18n.t("Open in a separate window"), MORE_SEPARATE_WINDOW)
 		popup.set_item_tooltip(popup.item_count - 1, I18n.t("Opens the agent sessions in a window of their own, outside the editor, on this project: several at once, each with its agent and account. While the editor stays open, they use its Godot tools."))
-	popup.add_icon_item(AgentTheme.icon(&"Tools"), I18n.t("Settings…"), MORE_SETTINGS)
-	if not extensions_requested.get_connections().is_empty():
-		popup.add_icon_item(AgentTheme.icon(&"EditorPlugin"), I18n.t("Extensions…"), MORE_EXTENSIONS)
-		popup.set_item_tooltip(popup.item_count - 1, I18n.t("Extensions: plugins, marketplaces and MCP servers"))
-	if not tools_requested.get_connections().is_empty():
+	# Una sola ventana: con las secciones de Extensiones (en el editor) o sin ellas (la app aparte).
+	var has_extensions := not extensions_requested.get_connections().is_empty()
+	popup.add_icon_item(AgentTheme.icon(&"Tools"), I18n.t("Settings and extensions…") if has_extensions else I18n.t("Settings…"), MORE_SETTINGS)
+	if has_extensions:
+		popup.add_icon_item(AgentTheme.icon(&"EditorPlugin"), I18n.t("MCP servers…"), MORE_MCP)
 		popup.add_icon_item(AgentTheme.icon(&"Help"), I18n.t("What the agent can do (tools)…"), MORE_TOOLS)
 		popup.set_item_tooltip(popup.item_count - 1, I18n.t("The editor tools the agent has, by function, with what each asks for in each mode."))
 	if diagnostic_report.is_valid():
@@ -832,12 +822,12 @@ func _fill_more_menu() -> void:
 
 func _on_more_selected(id: int) -> void:
 	match id:
-		MORE_EXTENSIONS:
-			extensions_requested.emit()
+		MORE_MCP:
+			extensions_requested.emit("MCP")
 		MORE_SETTINGS:
 			settings_requested.emit()
 		MORE_TOOLS:
-			tools_requested.emit()
+			extensions_requested.emit("TOOLS")
 		MORE_REMOTE:
 			_remote_banner.turn_on()
 		MORE_LOGOUT:
@@ -1634,8 +1624,9 @@ func _refresh_empty_state() -> void:
 	_empty_command.tooltip_text = profile.command_line() if profile and not first_run else ""
 	_agent_chip.visible = profile != null and not _is_oneshot_active()  # el One-shot sigue con el suyo
 	_empty_command.visible = not _agent_chip.visible
+	_mcp_link.visible = _agent_chip.visible and not extensions_requested.get_connections().is_empty()
 	if _agent_chip.visible:
-		_agent_chip.text = profile.label() + "  ▾"
+		_agent_chip.text = "%s: %s  ▾" % [I18n.t("Agent"), profile.label()]
 		_agent_chip.tooltip_text = profile.command_line() + "\n" + I18n.t("Click to choose the agent")
 	_empty_command.mouse_filter = Control.MOUSE_FILTER_PASS if not _empty_command.tooltip_text.is_empty() else Control.MOUSE_FILTER_IGNORE
 	for label: Label in [title, _empty_command]:

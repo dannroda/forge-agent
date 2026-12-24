@@ -68,14 +68,15 @@ func _check(plugin: Object, dock: Control, file: String, path: String, shot_path
 	await _tree.process_frame
 	notices = model.entries().filter(func(e: Variant) -> bool: return (e.get(&"actions") as Array).any(func(a: Dictionary) -> bool: return a.id == "view_memory"))
 	dock.call(&"_on_action_requested", "view_memory", notices[notices.size() - 1])
-	await _wait(func() -> bool: return plugin.get(&"_extensions_window") != null and (plugin.get(&"_extensions_window") as Window).visible, 10.0)
-	var window: Window = plugin.get(&"_extensions_window")
-	if window == null:
+	await _wait(func() -> bool: return plugin.get(&"_extensions") != null and (plugin.get(&"_extensions") as Control).is_visible_in_tree(), 10.0)
+	var panel: Control = plugin.get(&"_extensions")
+	if panel == null:
 		_expect(false, "«Ver memoria» abre Extensiones")
 		return
-	var tabs: TabContainer = window.get(&"_tabs")
+	var window := panel.get_window()
+	var tabs: TabContainer = panel.get(&"_tabs")
 	_expect(tabs.current_tab == 7, "en la pestaña Memoria (%d)" % tabs.current_tab)
-	var tab: Object = window.get(&"_memory_tab")
+	var tab: Object = panel.get(&"_memory_tab")
 	var entries: Array = tab.call(&"entries")
 	_expect(entries.any(func(e: Dictionary) -> bool: return e.kind == "remembered" and str(e.text) == "Las escenas van en res://scenes"), "la pestaña lista el recuerdo: %s" % [entries.map(func(e: Dictionary) -> String: return e.text)])
 	if not shot_path.is_empty():

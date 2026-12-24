@@ -115,6 +115,17 @@ static func style_accent_button(button: Button, accent: Color, radius: float = 4
 		button.add_theme_color_override(state, ACCENT_TEXT)
 
 
+## Un selector suelto en el medio de una pantalla: con fondo y borde de acento, para que se note que se
+## puede apretar (un MenuButton sin esto parece un texto).
+static func style_selector(button: Button, accent: Color) -> void:
+	button.flat = false
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.custom_minimum_size = Vector2(px(200), px(32))
+	button.add_theme_stylebox_override(&"normal", panel(Color(accent, 0.10), Color(accent, 0.6), 4.0, 8.0))
+	button.add_theme_stylebox_override(&"hover", panel(Color(accent, 0.22), accent, 4.0, 8.0))
+	button.add_theme_stylebox_override(&"pressed", panel(Color(accent, 0.30), accent, 4.0, 8.0))
+
+
 ## Un punto lleno de `color` (estado del agente, severidad de un hallazgo).
 static func dot(color: Color, side_px: float = 8.0) -> Texture2D:
 	var side := px(side_px)

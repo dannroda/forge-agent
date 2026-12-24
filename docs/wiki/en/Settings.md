@@ -14,7 +14,7 @@ Open **Settings** from the dock header's **⋯** menu. Each block is tagged **Th
 | **Code completion** | [Inline completion](Inline-completion.md). |
 | **Advanced** | The addon's own MCP server (port, **Regenerate token**), result limits, the compact tool list, and the export filter. |
 
-What you add lives in [Extensions](#extensions), not in Settings: other MCP servers, and the folders of recipes, project modes and project tools (**Change folder…** in their tabs).
+What you add lives in the same window, under [Extensions](#extensions): other MCP servers, and the folders of recipes, project modes and project tools (**Change folder…** in their tabs).
 
 ## Where everything is stored
 
@@ -62,7 +62,7 @@ Both `secret:NAME` and `$VAR` values are masked automatically in the Agent Log, 
 
 ## Other MCP servers
 
-**Extensions → MCP servers** (dock **⋯** → **Extensions…**) lists the servers the agent has and, below, lets you edit the MCP servers of other programs (Blender, a database, a web service…). The addon passes them to the agent when a session opens, next to its own `godot` server, so they work with any ACP agent. Changes apply from the next session.
+**Extensions → MCP servers** (**MCP servers…** in the dock's **⋯** menu or on the "No session" screen) lists the servers the agent has and, below, lets you edit the MCP servers of other programs (Blender, a database, a web service…). The addon passes them to the agent when a session opens, next to its own `godot` server, so they work with any ACP agent. Changes apply from the next session.
 
 - **+ Add server**: a name (letters, digits, `-` and `_`), where it's saved, and either a command with arguments and environment (stdio) or a URL with headers (HTTP; only for agents that accept HTTP servers, otherwise it's left out with a notice).
 - **Saved in**: *This project* goes into `project_config.tres` (it can be committed); *All my projects* goes into `EditorSettings`. If both have a server with the same name, the project's wins.
@@ -70,7 +70,7 @@ Both `secret:NAME` and `$VAR` values are masked automatically in the Agent Log, 
 - **Import .mcp.json** adds the servers of the project's `.mcp.json` that aren't on the list yet.
 - **Approval on each machine**: a *This project* server comes with the project, so it only starts on a machine where its definition (command, arguments, environment, URL and headers) was approved. A server you add or edit here is approved when you save. One that came with the project, or that you imported from `.mcp.json`, shows **Not approved on this machine** and an **Allow on this machine** box. Until you allow it, the agent doesn't get it: when a session starts, a notice names the servers left out, with **Approve «name»…** for each and **Approve all…**, and each one shows exactly what it runs before you allow it. They start from the next session. If the definition changes, it asks again. Approvals are kept per user, in the editor settings. *All my projects* servers don't need it.
 - The checkbox turns a server off without removing it.
-- **Save servers** saves the list; **Discard changes** goes back to the saved one. Their permission rows are in **Settings → Permissions**.
+- The window's **Save** also saves this list; **Cancel** goes back to the saved one. Their permission rows are in **Settings → Permissions**.
 
 Claude Code also loads the servers of its own configuration (`claude mcp add`, `.mcp.json`, `~/.claude.json`). Type `/mcp` in the chat to see their status, reconnect them or turn them off.
 
@@ -87,7 +87,7 @@ If the project has the [Scope Compass](https://github.com/dannroda/scope-compass
 
 ## Extensions
 
-**Extensions** in the dock header's **⋯** menu opens a window with Claude Code's plugins, marketplaces, every MCP server the agent sees, skills, the project's Godot addons and instructions, and the list of the agent's editor tools. Changes apply right away through the Claude Code CLI (`claude`), with the agent profile's environment (for example `CLAUDE_CONFIG_DIR`). If `claude` isn't in the `PATH`, the window uses the one the ACP adapter downloads with npx.
+The sections under **Extensions**, in the list on the left of the Settings window (**Settings and extensions…** in the dock header's **⋯** menu), have Claude Code's plugins, marketplaces, every MCP server the agent sees, skills, the project's Godot addons and instructions, and the list of the agent's editor tools. Except for the MCP servers you add, which wait for **Save**, changes apply right away through the Claude Code CLI (`claude`), with the agent profile's environment (for example `CLAUDE_CONFIG_DIR`). If `claude` isn't in the `PATH`, the window uses the one the ACP adapter downloads with npx.
 
 - **Plugins**: the installed ones with an on/off switch, **Update** and **Uninstall**, their scope and the MCP servers each one brings (colored by their status); below, the available ones from your marketplaces, the most installed first, with a search box and **Install** (in the scope chosen at the top: user, project or local). If a plugin needs to run a command of its marketplace to install, the window shows the command and asks first.
 - **Marketplaces**: add one (a GitHub `owner/repo`, a URL or a folder), update it or remove it.

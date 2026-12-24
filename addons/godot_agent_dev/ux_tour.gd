@@ -7,7 +7,7 @@ extends RefCounted
 const DocsShots := preload("docs_shots.gd")
 const LayoutCheck := preload("layout_check.gd")
 const SettingsDialog := preload("res://addons/forge_agent/ui/settings/settings_dialog.gd")
-const ExtensionsWindow := preload("res://addons/forge_agent/ui/extensions/extensions_window.gd")
+const ExtensionsPanel := preload("res://addons/forge_agent/ui/extensions/extensions_panel.gd")
 const RegistryDialog := preload("res://addons/forge_agent/ui/settings/acp_registry_dialog.gd")
 const SessionModel := preload("res://addons/forge_agent/session/session_model.gd")
 const AgentProfile := preload("res://addons/forge_agent/core/agent_profile.gd")
@@ -54,16 +54,17 @@ func run(tree: SceneTree, dir: String, hide_bottom_panel: Callable) -> PackedStr
 	_save(registry.get_texture().get_image(), "18_registro")
 	registry.queue_free()
 
-	dock.emit_signal(&"extensions_requested")
+	dock.emit_signal(&"extensions_requested", "PLUGINS")
 	await _frames(30)
-	var ext := _by_script("res://addons/forge_agent/ui/extensions/extensions_window.gd") as Window
-	if ext:
-		for tab in ExtensionsWindow.ExtensionsTab.size():
-			ext.call(&"open", tab)
+	var panel := EditorInterface.get_base_control().find_child("ExtensionsPanel", true, false) as Control
+	if panel:
+		var ext := panel.get_window()
+		for tab in ExtensionsPanel.ExtensionsTab.size():
+			ext.call(&"open_extensions", tab)
 			await _frames(40)
 			_save(ext.get_texture().get_image(), "2%d_extensiones_%d" % [tab, tab])
 		# La lista de tools (m12-46) con la ventana en su tamaño mínimo.
-		ext.call(&"open", ExtensionsWindow.ExtensionsTab.TOOLS)
+		ext.call(&"open_extensions", ExtensionsPanel.ExtensionsTab.TOOLS)
 		await _frames(10)
 		ext.size = ext.min_size
 		await _frames(30)

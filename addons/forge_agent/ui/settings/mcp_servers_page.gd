@@ -1,6 +1,6 @@
 @tool
 extends VBoxContainer
-## MCP servers de terceros en Settings → MCP (m7-34): la lista del proyecto y la del usuario, con
+## MCP servers de terceros en Extensiones → Servidores MCP (m7-34): la lista del proyecto y la del usuario, con
 ## un formulario para agregar o editar e importar del `.mcp.json` del proyecto. Se edita una copia
 ## y se guarda con el resto del diálogo.
 
@@ -9,6 +9,7 @@ signal servers_changed
 const I18n := preload("res://addons/anvil_mcp/common/core/i18n.gd")
 const ExternalMcpServers := preload("res://addons/forge_agent/session/external_mcp_servers.gd")
 const AgentTheme := preload("../agent_theme.gd")
+const ExtensionsUi := preload("../extensions/extensions_ui.gd")
 
 const SCOPE_PROJECT := "project"
 const SCOPE_USER := "user"
@@ -41,10 +42,7 @@ var _from_file: Dictionary = {}
 
 func _init() -> void:
 	add_theme_constant_override(&"separation", AgentTheme.px(6))
-	var title := Label.new()
-	title.text = I18n.t("Other MCP servers")
-	title.add_theme_font_size_override(&"font_size", AgentTheme.px(15))
-	add_child(title)
+	add_child(ExtensionsUi.section(I18n.t("Other MCP servers")))
 	# Una línea y la guía (m12-23): el detalle ($VAR, los servers propios del agente, /mcp) está en la wiki.
 	var intro := HBoxContainer.new()
 	add_child(intro)
@@ -134,6 +132,14 @@ func apply_pending() -> void:
 		_apply_form()
 
 
+## Lo que se guardaría ahora, con el formulario abierto incluido: para saber si hay cambios.
+func state() -> String:
+	var servers := _servers.duplicate()
+	if _form.visible and _editing >= 0 and _editing < servers.size():
+		servers[_editing] = _from_form()
+	return JSON.stringify(servers)
+
+
 func project_servers() -> Array:
 	return _of_scope(SCOPE_PROJECT)
 
@@ -204,8 +210,7 @@ func _rebuild() -> void:
 		_list.add_child(_hint(I18n.t("No other servers yet.")))
 	for i in _servers.size():
 		var entry: Dictionary = _servers[i]
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override(&"panel", AgentTheme.panel(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.1), 6, 8))
+		var card := ExtensionsUi.card()
 		var row := HBoxContainer.new()
 		card.add_child(row)
 		var enabled := CheckBox.new()
@@ -272,7 +277,16 @@ func _apply_form() -> void:
 	if _editing < 0 or _editing >= _servers.size():
 		_form.visible = false
 		return
-	var entry: Dictionary = _servers[_editing]
+	_servers[_editing] = _from_form()
+	_editing = -1
+	_form.visible = false
+	_rebuild()
+	servers_changed.emit()
+
+
+## El server que se edita, con los valores del formulario.
+func _from_form() -> Dictionary:
+	var entry: Dictionary = _servers[_editing].duplicate(true)
 	entry.name = (_fields.name as LineEdit).text.strip_edges()
 	entry.scope = SCOPES[(_fields.scope as OptionButton).selected]
 	entry.transport = ExternalMcpServers.TRANSPORT_HTTP if (_fields.transport as OptionButton).selected == 1 else ExternalMcpServers.TRANSPORT_STDIO
@@ -281,10 +295,7 @@ func _apply_form() -> void:
 	entry.env = _split_pairs((_fields.env as TextEdit).text, "=")
 	entry.url = (_fields.url as LineEdit).text.strip_edges()
 	entry.headers = _split_pairs((_fields.headers as TextEdit).text, ":")
-	_editing = -1
-	_form.visible = false
-	_rebuild()
-	servers_changed.emit()
+	return entry
 
 
 func _remove(index: int) -> void:

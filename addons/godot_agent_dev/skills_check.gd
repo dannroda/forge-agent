@@ -20,20 +20,15 @@ var _tree: SceneTree
 func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 	_tree = tree
 	var failures: PackedStringArray = []
-	var button: Button = dock.get_node("Header").get_node_or_null("ExtensionsButton")
-	button.pressed.emit()
+	dock.emit_signal(&"extensions_requested", "SKILLS")
 	await tree.create_timer(0.5).timeout
-	var window: AcceptDialog = null
-	for node: Node in EditorInterface.get_base_control().get_children():
-		if node is AcceptDialog and node.get(&"_skills_tab") != null:
-			window = node
-	if window == null or not window.visible:
-		return ["el botón no abrió Extensions"]
-	var tabs: TabContainer = window.get(&"_tabs")
-	var tab: Control = window.get(&"_skills_tab")
+	var panel := EditorInterface.get_base_control().find_child("ExtensionsPanel", true, false) as Control
+	if panel == null or not panel.is_visible_in_tree():
+		return ["no se abrió Extensiones"]
+	var window := panel.get_window() as AcceptDialog
+	var tab: Control = panel.get(&"_skills_tab")
 	var opened: Array[String] = []
 	tab.set(&"open_file", func(path: String) -> void: opened.append(path))
-	tabs.current_tab = tab.get_index()
 	await tree.create_timer(0.5).timeout
 	var skills: Array = tab.get(&"_skills")
 	var ids := skills.map(func(skill: Dictionary) -> String: return "%s/%s" % [skill.origin, skill.id])
@@ -52,7 +47,7 @@ func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 	var saved: Resource = ResourceLoader.load(ProjectConfig.PATH, "", ResourceLoader.CACHE_MODE_IGNORE)
 	if saved == null or saved.get(&"disabled_skills") != PackedStringArray(["fake-user"]):
 		failures.append("la config del proyecto no guardó la skill apagada: %s" % (saved.get(&"disabled_skills") if saved else "sin archivo"))
-	if not (window.get(&"_banner") as Control).visible:
+	if not (panel.get(&"_banner") as Control).visible:
 		failures.append("no avisa que vale desde la próxima sesión")
 	var main_plugin := _find_by_script(MAIN_PLUGIN_SCRIPT)
 	var settings := SkillCatalog.session_settings(PackedStringArray(["fake-user"]))
@@ -104,7 +99,7 @@ func run(tree: SceneTree, dock: Control, prefix: String) -> PackedStringArray:
 	tab.call(&"_import", zip_path)
 	if not FileAccess.file_exists(project_skills.path_join("zipped/SKILL.md")):
 		failures.append("no importó el zip")
-	var status: Label = window.get(&"_status")
+	var status: Label = panel.get(&"_status")
 	if not status.text.contains("zipped"):
 		failures.append("el estado no dice qué importó: %s" % status.text)
 	await tree.create_timer(0.5).timeout

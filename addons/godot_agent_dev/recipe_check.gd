@@ -120,13 +120,14 @@ func _check(dock: Control, controller: Object, shot_path: String) -> void:
 
 
 func _check_tab(plugin: Object, dock: Control, shot_path: String) -> void:
-	var window: Window = plugin.call(&"_get_extensions_window")
-	var saved_provider: Callable = window.get(&"recipes_dir_provider")
-	window.set(&"recipes_dir_provider", func() -> String: return WORK_DIR + "/recipes")
-	window.call(&"open", 8)  # ExtensionsTab.RECIPES
+	var window: Window = plugin.call(&"_get_settings_dialog")
+	var panel: Control = plugin.get(&"_extensions")
+	var saved_provider: Callable = panel.get(&"recipes_dir_provider")
+	panel.set(&"recipes_dir_provider", func() -> String: return WORK_DIR + "/recipes")
+	plugin.call(&"_open_extensions", 8)  # ExtensionsTab.RECIPES
 	for i in 10:
 		await _tree.process_frame
-	var tab: Object = window.get(&"_recipes_tab")
+	var tab: Object = panel.get(&"_recipes_tab")
 	_expect(int(tab.call(&"recipe_count")) == 1, "la pestaña lista la receta (%d)" % int(tab.call(&"recipe_count")))
 	_expect(str(tab.call(&"problems_text")).contains("valid"), "y dice que es válida: %s" % tab.call(&"problems_text"))
 	if not shot_path.is_empty():
@@ -148,7 +149,7 @@ func _check_tab(plugin: Object, dock: Control, shot_path: String) -> void:
 		_expect(str((dock.call(&"recipe_chip") as Dictionary).get("label", "")).contains("plan first"), "y el chip lo dice")
 		dock.get(&"_composer").call(&"clear")
 		dock.call(&"_on_chip_removed", "recipe")
-	window.set(&"recipes_dir_provider", saved_provider)
+	panel.set(&"recipes_dir_provider", saved_provider)
 
 
 func _write(path: String, text: String) -> void:
