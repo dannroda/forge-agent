@@ -43,6 +43,7 @@ const CsharpBuild := preload("res://addons/anvil_mcp/common/core/csharp_build.gd
 const NativeBuild := preload("res://addons/anvil_mcp/common/core/native_build.gd")
 const ScopeCompass := preload("res://addons/forge_agent/session/scope_compass.gd")
 const UsageQuery := preload("usage_query.gd")
+const EffortWatch := preload("effort_watch.gd")
 const SessionCatalog := preload("session_catalog.gd")
 const ElicitationRequest := preload("elicitation_request.gd")
 const FsHandler := preload("../acp/fs_handler.gd")
@@ -364,6 +365,7 @@ var _login: AgentLogin
 var _login_entry: ChatEntry
 ## El `/usage` o `/status` en curso: sus mensajes no van al chat (m13-05).
 var usage_query := UsageQuery.new()
+var effort_watch := EffortWatch.new()
 ## Ya se pidió la cuota al CLI (`until_data`) desde que se conectó el agente.
 var _quota_cli_asked: bool = false
 ## Request `session/new`, `session/load` o `session/resume` en vuelo (se cancela con `$/cancel_request` si se abre otra).
@@ -382,6 +384,7 @@ func setup(session_model: SessionModel, log_sink: AgentLog, working_dir: String)
 	quota.setup(agent_log)
 	quota.changed.connect(_record_account_quota)
 	usage_query.setup(client, agent_log)
+	effort_watch.setup(model, _transcript_path)
 	sessions.setup(model, client, agent_log)
 	client.set_notification_handler("session/update", _on_session_update)
 	client.set_notification_handler("_auth/status_update", _on_auth_status_update)
@@ -1972,11 +1975,7 @@ func set_config_option(id: String, value: String) -> bool:
 	if not result.ok:
 		model.add_notice(I18n.t("Could not change '%s': %s") % [id, result.error_message()], ChatEntry.NoticeLevel.WARNING)
 		return false
-	if result.result is Dictionary and result.result.get("configOptions") is Array:
-		model.config_options = result.result.configOptions
-		model.config_options_changed.emit(model.config_options)
-	else:
-		model.set_config_value(id, value)
+	effort_watch.apply_choice(id, value, result.result)
 	return true
 
 
@@ -2398,12 +2397,7 @@ func _on_entry_added(entry: ChatEntry) -> void:
 ## Lo que arrancó el turno, leído del final del transcript: cada entrada nueva va al chat y al
 ## historial. false = no se supo (sin transcript, o no se encontró): el llamador avisa.
 func _show_outside_input() -> bool:
-	var path := transcript_path_override
-	if path.is_empty() and _profile:
-		path = adapter.transcript_path(model.session_id, cwd, _profile.resolved_env())
-	if path.is_empty():
-		return false
-	var lines := OutsideInput.read_tail(path)
+	var lines := OutsideInput.read_tail(_transcript_path())
 	var inputs := OutsideInput.latest(lines, _incoming_seen)
 	if inputs.is_empty():
 		# Ya mostradas (un update suelto después de una pausa del mismo turno): no hace falta avisar.
@@ -2418,6 +2412,12 @@ func _show_outside_input() -> bool:
 		if history:
 			history.record_incoming(str(input.text), incoming)
 	return true
+
+
+func _transcript_path() -> String:
+	if not transcript_path_override.is_empty() or _profile == null:
+		return transcript_path_override
+	return adapter.transcript_path(model.session_id, cwd, _profile.resolved_env())
 
 
 func _record_turn_end(stop_reason: String) -> void:

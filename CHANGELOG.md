@@ -4,6 +4,10 @@ All notable changes to Godot Agent Harness. The release workflow publishes the *
 
 ## [Unreleased]
 
+### Fixed
+
+- **The effort changed from Remote Control didn't show in the dock**: the selector kept the previous level, because Claude Code doesn't announce that change. Now it is updated when the agent's next reply arrives.
+
 ## [0.8.11] - 2026-12-23
 
 ### Changed
